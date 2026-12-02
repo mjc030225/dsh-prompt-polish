@@ -6,15 +6,21 @@
 
 ## 演示
 
-线上地址 <https://mjc030225.github.io/dsh-prompt-polish/>，也可以直接在本地打开，不用起服务器：
+![输入框控制行里的「润色」按钮](docs/screenshots/button.png)
 
-| 页面 | 看什么 |
-| --- | --- |
-| [`docs/index.html`](docs/index.html) | 三种状态同屏，带明暗主题与界面语言切换 |
-| [`docs/variants.html`](docs/variants.html) | 多条改写时的挑选列表 |
-| [`docs/questions.html`](docs/questions.html) | 反问时的选项卡卡片 |
+一条改写就替换草稿；两条以上会列出来，点一条使用：
 
-这些是界面复刻，不是运行截图：真正的按钮渲染在 DSH 输入框里，跟随宿主的主题与语言设置。
+![输入框下方的三条候选，各带两行预览](docs/screenshots/variants.png)
+
+猜错会改变结果时，改成反问你——给可点的选项，最后一项「其他…」才弹出输入框：
+
+![两个问题，每题若干选项和一个「其他…」](docs/screenshots/questions.png)
+
+深色主题下同一张卡片，用的还是宿主提供的那套 token：
+
+![深色主题下的选项卡卡片](docs/screenshots/questions-dark.png)
+
+这些是按插件自身布局与主题变量渲染出的界面预览，不是运行中的会话截图。真正的按钮渲染在 DSH 输入框里，跟随宿主的主题与语言设置。
 
 ## 它做什么
 
@@ -140,7 +146,7 @@ cordis.patch.yml   bundle 补丁，插入插件行
 locale/en.json     插件管理器里的标题、说明、详情图
 locale/zh.json
 docs/DETAIL*.md    插件详情页（一张功能图）
-docs/*.html        上面链接的演示页
+docs/screenshots   上面那些预览图
 icon.svg           插件图标
 ```
 

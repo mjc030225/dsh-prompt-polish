@@ -6,15 +6,21 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) Web plugin: one **Polish** 
 
 ## Demo
 
-Live at <https://mjc030225.github.io/dsh-prompt-polish/>, or open the files locally — no server needed:
+![The Polish button in the composer control row](docs/screenshots/button.png)
 
-| Page | Shows |
-| --- | --- |
-| [`docs/index.html`](docs/index.html) | All three states on one screen, with theme and language switches |
-| [`docs/variants.html`](docs/variants.html) | The multi-rewrite chooser |
-| [`docs/questions.html`](docs/questions.html) | The clarifying-questions card |
+One rewrite replaces the draft. Two or three come back as a list — click one to use it:
 
-They are mocks of the interface, not screenshots: the real button renders inside the DSH composer and follows the host theme and locale.
+![A list of three rewrites under the composer, each with a two-line preview](docs/screenshots/variants.png)
+
+When a guess would change what you get, the plugin asks instead — pickable answers plus an `Other…` chip that reveals a text field:
+
+![Two questions, each with option chips and an Other chip](docs/screenshots/questions.png)
+
+The same card in a dark theme, using the same tokens the DSH shell provides:
+
+![The questions card in dark theme](docs/screenshots/questions-dark.png)
+
+These are interface previews rendered from the plugin's own layout and theme tokens, not screenshots of a live session. The real button renders inside the DSH composer and follows the host theme and locale.
 
 ## What it does
 
@@ -140,7 +146,7 @@ cordis.patch.yml   bundle patch that inserts the plugin row
 locale/en.json     title, description and detail image for Plugin Manager
 locale/zh.json
 docs/DETAIL*.md    the plugin detail page (one feature image)
-docs/*.html        the demo pages linked above
+docs/screenshots   the preview images used above
 icon.svg           plugin icon
 ```
 
