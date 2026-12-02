@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Prompt polish",
+    "description": "Adds a Polish button to the composer control row. Clicking it sends the current draft to your default model, which rewrites it into one or more executable prompts. One rewrite replaces the draft in place; several appear as a short list under the composer so you can pick one. When a missing detail would materially change the result, the model returns up to three questions instead, each with a few pickable answers and an Other choice for typing your own; answering them retries the request with your choices attached. Every request is standalone: it does not enter the conversation or its context. A rewrite lands as plain text, so inline reference and quote chips are dropped, and the plugin keeps no copy of what it replaced. The button stays disabled while the composer is empty or a send is settling. Turning the plugin off removes the button, the card and the route behind them.",
+    "detail": "docs/DETAIL.md"
+  }
+}

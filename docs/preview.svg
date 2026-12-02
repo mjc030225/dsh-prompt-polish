@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <rect x="48" y="92" width="200" height="116" rx="14" fill="none" stroke="#8b95a4" stroke-width="2"/>
+  <path d="M72 126 H222" fill="none" stroke="#b3bac6" stroke-width="7" stroke-linecap="round" stroke-dasharray="12 10"/>
+  <path d="M72 152 H196" fill="none" stroke="#b3bac6" stroke-width="7" stroke-linecap="round" stroke-dasharray="9 11"/>
+  <path d="M72 178 H168" fill="none" stroke="#b3bac6" stroke-width="7" stroke-linecap="round" stroke-dasharray="14 9"/>
+
+  <path d="M272 150 H352" fill="none" stroke="#4a7f9c" stroke-width="4" stroke-linecap="round"/>
+  <path d="M336 138 L352 150 L336 162" fill="none" stroke="#4a7f9c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M314 96 L318 108 L330 112 L318 116 L314 128 L310 116 L298 112 L310 108 Z" fill="#cf9134"/>
+
+  <rect x="380" y="76" width="212" height="148" rx="14" fill="none" stroke="#4a7f9c" stroke-width="2.5"/>
+  <path d="M406 112 H552" fill="none" stroke="#8fa3b5" stroke-width="7" stroke-linecap="round"/>
+  <path d="M406 148 H544" fill="none" stroke="#8fa3b5" stroke-width="7" stroke-linecap="round"/>
+  <path d="M406 184 H508" fill="none" stroke="#8fa3b5" stroke-width="7" stroke-linecap="round"/>
+</svg>

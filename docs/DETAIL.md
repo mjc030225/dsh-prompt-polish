@@ -1,0 +1,1 @@
+![A rough draft becoming an ordered prompt with one click of the Polish button](preview.svg)
