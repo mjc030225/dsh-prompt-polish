@@ -1,51 +1,75 @@
 # dsh-prompt-polish
 
-一个 DeepSeek Harness（DSH）Web 插件：在输入框的工具行里加一枚「润色」按钮，用**你自己设置的默认模型**把草稿改写成更可执行的提示词。
+English | [中文](README.zh.md)
 
-只有一条改写就地替换草稿；有几条就在输入框下方列出来让你挑；**缺关键信息时改成反问你**，而且不是让你打字，是给一组现成选项，最后一项「其他…」才需要自己写。
+A [DeepSeek Harness](https://github.com/deepseek-ai) Web plugin: one **Polish** button in the composer. It hands your draft to the default model and gets back executable prompts — one rewrite, a few to choose from, or a short set of questions with **pickable answers** instead of a blank text box.
 
-## 它做什么
+## Demo
 
-| 模型返回 | 你看到什么 |
+Static pages, no server needed — open them locally or through GitHub Pages:
+
+| Page | Shows |
 | --- | --- |
-| 1 条改写 | 就地替换草稿，按钮显示「已润色」 |
-| 2–3 条改写 | 输入框下方列出候选（两行预览），点一条换进草稿 |
-| 需要澄清 | 卡片里列出 1–3 个问题，每题几个互斥选项 +「其他…」，答完点「按这些回答重新润色」 |
+| [`docs/index.html`](docs/index.html) | All three states on one screen, with theme and language switches |
+| [`docs/variants.html`](docs/variants.html) | The multi-rewrite chooser |
+| [`docs/questions.html`](docs/questions.html) | The clarifying-questions card |
 
-反问时你的选择会附在原始想法后面重发，原文的事实、名称、数字、约束一个字不改：
+They are mocks of the interface, not screenshots: the real button renders inside the DSH composer and follows the host theme and locale.
+
+## What it does
+
+| Model returns | You see |
+| --- | --- |
+| 1 rewrite | The draft is replaced in place; the button reports “Polished” for a moment |
+| 2–3 rewrites | A short list under the composer, two-line previews; click one to put it in the draft |
+| Questions | A card with up to three questions, mutually exclusive option chips, and an `Other…` chip that reveals a text field |
+
+Your answers travel back attached to the original idea — never as a replacement:
 
 ```
 Original idea:
-<原始草稿>
+make a page for my dsh plugin
 
 Additional detail from the user:
-- Which language? → Python
-- Depth? → Full
+- What should the demo page cover? → One page per state
+- Which stack should it use? → Plain HTML + CSS
 ```
 
-## 安装
+## Install
 
-插件是本地目录形式的 bundle，两种装法：
+The plugin is a local directory bundle. Three ways, whichever fits your setup:
 
-**界面**：Plugins → Add plugin，选这个目录。
+**From the command line** — `dsh plugin` forwards its arguments to pnpm inside the profile, so it installs the package:
 
-**命令行**：在 DSH 会话里让 agent 执行 `plugin_manager` 的 `install_bundle`，`target` 指向本目录的绝对路径。
+```bash
+# from a local checkout
+dsh plugin --profile web add /absolute/path/to/dsh-prompt-polish
 
-装完**刷新页面**（客户端模块要重新加载）。
+# or straight from this repository (public repos; use a git+ssh URL for private ones)
+dsh plugin --profile web add github:mjc030225/dsh-prompt-polish
+```
 
-运行前提：web profile，且挂载了 `webServer`（HTTP 载体）、`llm`（模型服务）、`agentDefaultModel`（默认模型）。缺哪个都会以可读的错误码说明，不会静默失败。
+Installing the package is not the same as enabling the bundle: a profile composes the packages listed under `dsh.profile.bundles` in its `package.json`. Turn the bundle on from **Plugins** in the GUI, or let the one-step path do both.
 
-## 使用
+**From the interface** — Plugins → Add plugin, then pick this directory or paste the repository.
 
-1. 在输入框里写下你的想法，哪怕是「做个页面」这种半句话。
-2. 点工具行里的「润色」。
-3. 按上表处理结果。
+**From an agent** — have a DSH agent run `plugin_manager` with `install_bundle` and `target` set to this directory's absolute path or the repository. That one installs the package *and* adds it to `dsh.profile.bundles`.
 
-按钮在以下情况禁用并给出原因（悬停可见）：输入框为空、消息正在发送、上一次请求还在进行中。请求期间如果你继续改草稿，回写会被跳过并提示「已跳过」，不会覆盖你新打的内容。
+Refresh the page afterwards; the client module is loaded once per page.
 
-## 润色用的提示词
+Requirements: a web profile with `webServer` (HTTP carrier), `llm` (model service) and `agentDefaultModel` (default model) mounted. A missing service produces a readable error code, never a silent no-op.
 
-完整原文在 [`index.js`](index.js) 的 `systemPrompt()`，每次调用都用同一份：
+## Usage
+
+1. Type an idea into the composer — half a sentence is fine.
+2. Click **Polish** in the control row.
+3. Handle the result as in the table above.
+
+The button disables itself, with the reason in its tooltip, while the composer is empty, while a send is settling, or while a request is still running. If you keep editing the draft during a request, the write-back is skipped and reported as “Skipped” rather than overwriting your new text.
+
+## The prompt behind it
+
+Verbatim from `systemPrompt()` in [`index.js`](index.js):
 
 ```
 You rewrite a user's rough idea into prompts that a large language model can execute well.
@@ -75,17 +99,17 @@ formatting preferences.
 Prefer variants. Ask questions only when a guess would change the result.
 ```
 
-调用参数：`temperature 0.2`、`maxTokens 3000`、不挂工具、不带会话历史。
+Call parameters: `temperature 0.2`, `maxTokens 3000`, no tools, no conversation history.
 
-## 接口
+## The wire
 
-浏览器与宿主之间是一条约定的 HTTP 路由，不依赖任何代码生成的 Remote 层：
+One HTTP route between browser and host — no generated Remote layer:
 
 ```
 POST /plugin/dsh-prompt-polish
 content-type: application/json
 
-{ "prompt": "…", "clarification": "可选，澄清回答" }
+{ "prompt": "…", "clarification": "optional answers" }
 ```
 
 ```jsonc
@@ -94,40 +118,34 @@ content-type: application/json
 { "ok": false, "error": { "code": "model-failed", "message": "…" } }
 ```
 
-路由不对外开放：请求先经过 `ctx.connection.requestRejection()` 的浏览器会话校验，非当前页面发起的调用一律 401。
+The route is not open to the network: every request passes `ctx.connection.requestRejection()` first, so anything not coming from the authenticated page gets a 401.
 
-错误码：`prompt-required`、`prompt-too-long`、`clarification-too-long`、`payload-too-large`、`invalid-json`、`model-unavailable`、`model-failed`、`empty-result`、`internal-error`、`untrusted-request`。
+Error codes: `prompt-required`, `prompt-too-long`, `clarification-too-long`, `payload-too-large`, `invalid-json`, `model-unavailable`, `model-failed`, `empty-result`, `internal-error`, `untrusted-request`.
 
-## 限制与取舍
+## Limits and trade-offs
 
-- **改写会替换草稿，且不保留副本。** 插件不留被替换的原文；输入框自身的撤销不保证能救回来。
-- 结果以**纯文本**落回草稿，行内的引用与片段标记会被清除。
-- 草稿上限 8000 字符，澄清回答上限 4000 字符。
-- 每次点击都是一次**独立请求**：不进入对话记录，也不占用会话上下文。
-- 只有单条改写会自动落盘；多条与反问都需要你在卡片里点一下。
+- **A rewrite replaces the draft, and none is kept.** The plugin stores no copy of what it replaced; the composer's own undo is not guaranteed to bring it back.
+- Results land as **plain text**, so inline reference and quote chips in the draft are dropped.
+- Drafts cap at 8,000 characters; answers cap at 4,000.
+- Each click is a **standalone request**: it never enters the conversation log or its context.
+- Only a single rewrite applies itself; several rewrites and questions both need one click in the card.
+- If the model ignores the JSON contract, the raw text is offered as a single rewrite rather than failing the request.
 
-## 文件结构
+## Layout
 
 ```
-index.js           宿主侧：注册 HTTP 路由，调用 ctx.llm，解析模型 JSON
-client.js          浏览器侧：输入框按钮 + 输入框下方结果卡片，按会话各自持有状态
-cordis.patch.yml   bundle 补丁，插入插件行
-locale/en.json     插件管理器里的标题、说明、详情图
+index.js           host: registers the HTTP route, calls ctx.llm, parses the JSON reply
+client.js          browser: composer button + result card, one store per session
+cordis.patch.yml   bundle patch that inserts the plugin row
+locale/en.json     title, description and detail image for Plugin Manager
 locale/zh.json
-docs/DETAIL*.md    详情页（一张功能图）
-icon.svg           插件图标
+docs/DETAIL*.md    the plugin detail page (one feature image)
+docs/*.html        the demo pages linked above
+icon.svg           plugin icon
 ```
 
-浏览器侧不引入任何 DSH Client 包（`dsh-client-ui-primitives` 之类），控件与样式全部手写，颜色只用 `--dsw-alias-*` 主题变量，所以明暗主题一致。
+The browser half registers into `conversation.input.right` and `conversation.composer.dock`, hand-writes its controls, imports no DSH client package, and styles with `--dsw-alias-*` theme tokens only — so it matches the host in both themes.
 
-## English
+## License
 
-A DeepSeek Harness Web plugin that adds a **Polish** button to the composer. It sends the
-draft to your default model, which rewrites it into one or more executable prompts. A single
-rewrite replaces the draft; several are listed under the composer for you to pick. When a
-missing detail would change the result, the model asks up to three questions instead, each
-with pickable answers and an "Other…" choice for typing your own.
-
-Install it as a local bundle through Plugins → Add plugin, then refresh the page. Requires a
-web profile with `webServer`, `llm`, and `agentDefaultModel` mounted. The rewrite replaces the
-draft and the plugin keeps no copy of what it replaced.
+[MIT](LICENSE)
