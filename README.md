@@ -6,7 +6,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) Web plugin: one **Polish** 
 
 ## Demo
 
-Static pages, no server needed — open them locally or through GitHub Pages:
+Live at <https://mjc030225.github.io/dsh-prompt-polish/>, or open the files locally — no server needed:
 
 | Page | Shows |
 | --- | --- |

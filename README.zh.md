@@ -6,7 +6,7 @@
 
 ## 演示
 
-三个静态页面，不用起服务器，直接打开或用 GitHub Pages：
+线上地址 <https://mjc030225.github.io/dsh-prompt-polish/>，也可以直接在本地打开，不用起服务器：
 
 | 页面 | 看什么 |
 | --- | --- |
