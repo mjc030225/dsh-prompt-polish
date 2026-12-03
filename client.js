@@ -19,6 +19,8 @@ window.__ModuleLoader__.load({
     const NOTE_MS = { done: 3000, stale: 6000, warn: 6000 }
     const STRENGTHS = ['conservative', 'standard', 'bold']
     const HISTORY_LIMIT = 5
+    /** Longest a browser request may stay open before it reports a timeout. */
+    const CLIENT_TIMEOUT_MS = 70_000
 
     const en = {
       'action.idle': 'Polish',
@@ -406,13 +408,28 @@ window.__ModuleLoader__.load({
         if (typeof clarification === 'string' && clarification.trim() !== '') {
           body.clarification = clarification.trim()
         }
-        const response = await fetch(ENDPOINT, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        })
-        const payload = await response.json().catch(() => undefined)
+        // Bound the whole exchange: a response that never settles must become a
+        // visible failure, not a button stuck on "Polishing…".
+        const deadline = setTimeout(() => { controller.abort() }, CLIENT_TIMEOUT_MS)
+        let response
+        try {
+          response = await fetch(ENDPOINT, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          })
+        } finally {
+          clearTimeout(deadline)
+        }
+        // `json()` ignores the abort signal in some engines, so race it.
+        const payload = await Promise.race([
+          response.json().catch(() => undefined),
+          new Promise(resolve => { setTimeout(() => { resolve(undefined) }, CLIENT_TIMEOUT_MS) }),
+        ])
+        if (payload === undefined) {
+          throw Object.assign(new Error('the response body never arrived'), { dshCode: 'model-timeout' })
+        }
         if (!response.ok || payload === undefined || payload.ok !== true) {
           throw Object.assign(new Error(payload?.error?.message ?? ''), {
             dshCode: payload?.error?.code ?? `http-${response.status}`,
