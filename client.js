@@ -4,6 +4,12 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
+    // Proof that this module generation actually executed in the page.
+    if (typeof window !== 'undefined') {
+      window.__promptPolishVersion = '0.1.6'
+      console.info('[prompt-polish] module loaded 0.1.6')
+    }
+
     const NS = 'prompt-polish'
     const ENDPOINT = '/plugin/dsh-prompt-polish'
     // Sentinel for the "type it yourself" choice of one question.
@@ -893,6 +899,7 @@ window.__ModuleLoader__.load({
      */
     function ButtonEntry(props) {
       if (!hasInputFace(props)) return null
+      console.info('[prompt-polish] button mounted', String(props.sessionId))
       return withStyle(h(PolishButton, { ...props, key: String(props.sessionId) }))
     }
 
