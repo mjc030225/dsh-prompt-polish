@@ -30,6 +30,15 @@ These are interface previews rendered from the plugin's own layout and theme tok
 | 2–3 rewrites | A short list under the composer, two-line previews; click one to put it in the draft |
 | Questions | A card with up to three questions, mutually exclusive option chips, and an `Other…` chip that reveals a text field |
 
+Beyond the three outcomes:
+
+- **Selection only.** Select part of the draft and Polish rewrites just that span, leaving the rest untouched.
+- **Restore.** After a rewrite the button flips to **Restore**, putting the previous draft back. The same draft is also kept in the Options panel's history.
+- **Options panel.** The `▾` beside the button opens rewrite strength (Light / Standard / Bold) and the last five results, any of which can be brought back.
+- **Keyboard.** `Cmd/Ctrl + Shift + P` runs the same action as the button.
+- **Reference chips survive.** Inline references are repositioned inside the rewrite; any the model dropped are reported instead of being silently misplaced.
+- **Truncation is reported.** Hitting the output cap warns that the rewrite may be cut off.
+
 Your answers travel back attached to the original idea — never as a replacement:
 
 ```
@@ -91,6 +100,35 @@ Requirements: a web profile with `webServer` (HTTP carrier), `llm` (model servic
 3. Handle the result as in the table above.
 
 The button disables itself, with the reason in its tooltip, while the composer is empty, while a send is settling, or while a request is still running. If you keep editing the draft during a request, the write-back is skipped and reported as “Skipped” rather than overwriting your new text.
+
+## Configuration
+
+Every option is optional; the plugin works with no configuration at all, using
+your default model from Settings. Override any of them on the bundle row in
+`cordis.patch.yml`:
+
+```yaml
+- id: prompt-polish
+  config:
+    strength: bold            # conservative | standard | bold
+    maxVariants: 3            # how many rewrites may come back (capped at 5)
+    temperature: 0.2
+    maxTokens: 3000
+    provider: openrouter      # pin a route instead of following the default model
+    model: deepseek/deepseek-v4-flash-0731
+    timeoutMs: 90000
+    instruction: Always answer in French.
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `strength` | `standard` | How far a rewrite may move from your wording. The button's Options panel can override it per request. |
+| `maxVariants` | `3` | Upper bound on returned rewrites; values above 5 are clamped. |
+| `temperature` | `0.2` | Lower keeps rewrites close to the input. |
+| `maxTokens` | `3000` | Output cap. Hitting it is reported as a truncation warning. |
+| `provider`, `model` | unset | Pin a route. Set both, or leave both out to follow the default model. |
+| `timeoutMs` | `90000` | Cooperative budget for one request. |
+| `instruction` | unset | Extra system-prompt line, appended verbatim. |
 
 ## The prompt behind it
 

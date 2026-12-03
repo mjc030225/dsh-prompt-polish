@@ -14,14 +14,19 @@ const MAX_BODY_BYTES = 256 * 1024
 const MAX_PROMPT_CHARS = 8000
 /** Longest clarifying answer accepted alongside the prompt, in characters. */
 const MAX_CLARIFICATION_CHARS = 4000
-/** Cap on the model reply, in tokens. */
-const MAX_OUTPUT_TOKENS = 3000
 /** Most rewrites returned in one call. */
 const MAX_VARIANTS = 3
 /** Most questions returned in one call. */
 const MAX_QUESTIONS = 3
-/** Cooperative budget for one request. */
-const REQUEST_TIMEOUT_MS = 90_000
+
+/** How far a rewrite may move away from the original wording. */
+const STRENGTHS = ['conservative', 'standard', 'bold']
+
+const STRENGTH_RULES = {
+  conservative: 'Change as little as possible: fix structure and ambiguity, keep the original wording wherever it already works.',
+  standard: 'Rewrite freely for clarity, but keep every specific the input gives.',
+  bold: 'Restructure aggressively: pick the shape that makes the request most executable, even if the wording changes a lot.',
+}
 
 /** Error carrying the HTTP status and stable code the route reports. */
 class PolishError extends Error {
@@ -32,9 +37,65 @@ class PolishError extends Error {
   }
 }
 
+/**
+ * Deployment defaults, overridable from the bundle row's `config`.
+ *
+ * A real Schemastery schema is what the Loader validates against and what the
+ * Config inspector projects. It is imported optionally: a profile that cannot
+ * resolve the package still gets a working plugin, just without schema
+ * validation and defaults, so the route applies its own fallbacks.
+ */
+/**
+ * Load Schemastery from wherever this deployment keeps it.
+ *
+ * A profile-installed bundle resolves its peers normally, but a linked checkout
+ * is resolved through its real path, where the profile's `node_modules` is not
+ * an ancestor. The profile directory is therefore tried as a second base.
+ */
+async function loadSchemastery() {
+  try {
+    const { default: z } = await import('@deepseek-ai/schemastery')
+    return z
+  } catch {
+    const bases = [process.env.DSH_PROFILE_DIR, process.env.DSH_INSTALL_DIR].filter(base => typeof base === 'string' && base !== '')
+    for (const base of bases) {
+      try {
+        const { createRequire } = await import('node:module')
+        const requireFrom = createRequire(`${base}/package.json`)
+        const resolved = requireFrom.resolve('@deepseek-ai/schemastery')
+        const loaded = await import(`file://${resolved}`)
+        const z = loaded.default ?? loaded
+        if (z !== undefined) return z
+      } catch {
+        // Try the next base.
+      }
+    }
+    return undefined
+  }
+}
+
+export let Config
+const z = await loadSchemastery()
+try {
+  if (z === undefined) throw new Error('schemastery unavailable')
+  Config = z.object({
+    provider: z.string(),
+    model: z.string(),
+    maxTokens: z.number().default(3000),
+    temperature: z.number().default(0.2),
+    strength: z.union(STRENGTHS.map(id => z.const(id))).default('standard'),
+    maxVariants: z.number().default(3),
+    timeoutMs: z.number().default(90_000),
+    instruction: z.string(),
+  })
+} catch {
+  // No Schemastery in this deployment: every option keeps its built-in fallback.
+  Config = undefined
+}
+
 /** Instruction sent as the system prompt on every polish call. */
-function systemPrompt() {
-  return [
+function systemPrompt(options) {
+  const lines = [
     'You rewrite a user\'s rough idea into prompts that a large language model can execute well.',
     '',
     'Rules:',
@@ -44,17 +105,25 @@ function systemPrompt() {
     '- Cut filler and repetition; prefer concrete verbs and specific quantities.',
     '- Do not pad with generic advice such as "think step by step" or "be accurate".',
     '- When the input is already clear, tighten it and keep its structure instead of rewriting it from scratch.',
+  ]
+  const strength = STRENGTH_RULES[options.strength]
+  if (strength !== undefined) lines.push(`- ${strength}`)
+  if (typeof options.instruction === 'string' && options.instruction.trim() !== '') {
+    lines.push('', 'Additional instruction from the deployment:', options.instruction.trim())
+  }
+  lines.push(
     '',
     'Reply with one JSON object and nothing else: no prose, no code fences.',
     '',
     '{"variants": ["...", "..."]}',
-    'One variant when one clear improvement exists. Two or three only when the idea genuinely supports different readings, such as a different deliverable, scope, or audience. Variants must differ in substance, never as rewordings of the same prompt.',
+    `One variant when one clear improvement exists. Two or ${options.maxVariants} only when the idea genuinely supports different readings, such as a different deliverable, scope, or audience. Variants must differ in substance, never as rewordings of the same prompt.`,
     '',
     '{"questions": [{"question": "...", "options": ["...", "..."]}]}',
     'One to three questions, only when a missing detail would materially change what the user gets: what to produce, for whom, or within which limits. Give each question two to four short candidate answers the user can pick without typing; the candidates must be mutually exclusive, concrete, and use the vocabulary the input already uses. Do not add an "other" choice, the interface supplies one. Never ask for anything the input already states, and never ask about tone or formatting preferences.',
     '',
     'Prefer variants. Ask questions only when a guess would change the result.',
-  ].join('\n')
+  )
+  return lines.join('\n')
 }
 
 /** Keep the non-empty trimmed strings of one array field, bounded. */
@@ -91,9 +160,10 @@ function questionList(value) {
 /**
  * Read the model's JSON reply.
  * @param text - raw model output.
+ * @param maxVariants - cap on returned rewrites.
  * @returns the questions or variants it asked for, or undefined when unusable.
  */
-function readReply(text) {
+function readReply(text, maxVariants) {
   const trimmed = text.trim()
   const candidates = [trimmed]
   const start = trimmed.indexOf('{')
@@ -112,7 +182,7 @@ function readReply(text) {
     if (parsed === null || typeof parsed !== 'object') continue
     const questions = questionList(parsed.questions)
     if (questions.length > 0) return { kind: 'questions', questions }
-    const variants = stringList(parsed.variants, MAX_VARIANTS)
+    const variants = stringList(parsed.variants, maxVariants)
     if (variants.length > 0) return { kind: 'variants', variants }
   }
   // The model ignored the contract but still produced prose: keep it usable as
@@ -124,11 +194,12 @@ function readReply(text) {
 /**
  * Rewrite one prompt with the deployment's default model.
  * @param ctx - registrant context carrying `llm` and `agentDefaultModel`.
+ * @param config - resolved bundle configuration.
  * @param request - caller payload: the rough prompt and optional clarifying answer.
  * @param signal - caller cancellation, forwarded to the model call.
  * @returns questions to ask, or rewrites to offer, plus the route that produced it.
  */
-async function polish(ctx, request, signal) {
+async function polish(ctx, config, request, signal) {
   const body = request !== null && typeof request === 'object' ? request : {}
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : ''
   if (prompt === '') throw new PolishError(400, 'prompt-required', 'The prompt to polish is empty.')
@@ -140,15 +211,26 @@ async function polish(ctx, request, signal) {
     throw new PolishError(413, 'clarification-too-long', `The clarification exceeds ${MAX_CLARIFICATION_CHARS} characters.`)
   }
 
+  // A per-request strength wins over the bundle default; both fall back to standard.
+  const requested = typeof body.strength === 'string' && STRENGTHS.includes(body.strength) ? body.strength : undefined
+  const configured = typeof config.strength === 'string' && STRENGTHS.includes(config.strength) ? config.strength : undefined
+  const strength = requested ?? configured ?? 'standard'
+
   const llm = ctx.get('llm')
   if (llm === undefined) throw new PolishError(503, 'model-unavailable', 'This deployment mounts no model service.')
-  const selection = ctx.get('agentDefaultModel')?.currentSelection()
+  // An explicit config route wins; otherwise follow the deployment default.
+  const selection = config.provider !== undefined && config.model !== undefined
+    ? { provider: config.provider, model: config.model }
+    : ctx.get('agentDefaultModel')?.currentSelection()
   const provider = selection?.provider
   const model = selection?.model
   if (typeof provider !== 'string' || typeof model !== 'string') {
     throw new PolishError(503, 'model-unavailable', 'Choose a default model in Settings first.')
   }
 
+  const maxVariants = Number.isInteger(config.maxVariants) && config.maxVariants > 0
+    ? Math.min(config.maxVariants, 5)
+    : MAX_VARIANTS
   const userText = clarification === ''
     ? prompt
     : `Original idea:\n${prompt}\n\nAdditional detail from the user:\n${clarification}`
@@ -169,13 +251,14 @@ async function polish(ctx, request, signal) {
   }
 
   let failure
+  let finish
   const stream = llm.stream({
     provider,
     model,
-    system: systemPrompt(),
+    system: systemPrompt({ strength, instruction: config.instruction, maxVariants }),
     messages: [{ role: 'user', content: [{ type: 'text', text: userText }] }],
-    temperature: 0.2,
-    maxTokens: MAX_OUTPUT_TOKENS,
+    temperature: Number.isFinite(config.temperature) ? config.temperature : 0.2,
+    maxTokens: Number.isFinite(config.maxTokens) && config.maxTokens > 0 ? config.maxTokens : 3000,
     signal,
   })
   for await (const chunk of stream) {
@@ -194,6 +277,7 @@ async function polish(ctx, request, signal) {
         break
       }
       case 'finish': {
+        finish = chunk.reason
         if (chunk.reason?.kind === 'error' || chunk.reason?.kind === 'aborted') failure = chunk.reason.failure
         break
       }
@@ -209,9 +293,11 @@ async function polish(ctx, request, signal) {
     .filter(partial => partial !== undefined && partial.kind === 'text')
     .map(partial => partial.text)
     .join('')
-  const reply = readReply(text)
+  const reply = readReply(text, maxVariants)
   if (reply === undefined) throw new PolishError(502, 'empty-result', 'The model returned no text.')
-  return { ...reply, model: `${provider}/${model}` }
+  // A capped reply usually means a cut-off rewrite; say so instead of pretending.
+  const truncated = finish?.kind === 'max-tokens'
+  return { ...reply, truncated, strength, model: `${provider}/${model}` }
 }
 
 /** Write one JSON response, tolerating a socket the caller already dropped. */
@@ -255,7 +341,7 @@ function readBody(req, limit) {
 }
 
 /** Answer one browser request end to end. */
-async function handleRequest(ctx, req, res) {
+async function handleRequest(ctx, config, req, res) {
   const rejection = ctx.get('connection')?.requestRejection({ headers: req.headers })
   if (rejection !== undefined) {
     sendJson(res, rejection, { ok: false, error: { code: 'untrusted-request', message: 'This request is not from the authenticated page.' } })
@@ -271,7 +357,8 @@ async function handleRequest(ctx, req, res) {
   }
 
   const controller = new AbortController()
-  const timer = setTimeout(() => { controller.abort() }, REQUEST_TIMEOUT_MS)
+  const timeout = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : 90_000
+  const timer = setTimeout(() => { controller.abort() }, timeout)
   res.on('close', () => { controller.abort() })
   try {
     const body = await readBody(req, MAX_BODY_BYTES)
@@ -281,12 +368,14 @@ async function handleRequest(ctx, req, res) {
     } catch {
       throw new PolishError(400, 'invalid-json', 'The request body is not valid JSON.')
     }
-    const result = await polish(ctx, payload, controller.signal)
+    const result = await polish(ctx, config, payload, controller.signal)
     if (!res.writableEnded) {
       sendJson(res, 200, {
         ok: true,
         kind: result.kind,
         ...(result.kind === 'questions' ? { questions: result.questions } : { variants: result.variants }),
+        truncated: result.truncated,
+        strength: result.strength,
         model: result.model,
       })
     }
@@ -307,10 +396,10 @@ async function handleRequest(ctx, req, res) {
 export const inject = ['webServer']
 
 /** Register the route the composer button posts to. */
-export function apply(ctx) {
+export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE_PATH,
-    handler: (req, res) => { void handleRequest(ctx, req, res) },
+    handler: (req, res) => { void handleRequest(ctx, config, req, res) },
   }), 'prompt-polish: HTTP route')
 }

@@ -10,7 +10,9 @@ window.__ModuleLoader__.load({
     const OTHER = '__other__'
     // Success and stale notes fade; a failure stays until the next click so its
     // reason never disappears before the user can read it.
-    const NOTE_MS = { done: 3000, stale: 6000 }
+    const NOTE_MS = { done: 3000, stale: 6000, warn: 6000 }
+    const STRENGTHS = ['conservative', 'standard', 'bold']
+    const HISTORY_LIMIT = 5
 
     const en = {
       'action.idle': 'Polish',
@@ -18,12 +20,22 @@ window.__ModuleLoader__.load({
       'action.done': 'Polished',
       'action.stale': 'Skipped',
       'action.failed': 'Polish failed',
+      'action.undo': 'Restore',
+      'action.more': 'Options',
       'aria': 'Rewrite the draft prompt with the default model',
+      'aria.selection': 'Rewrite the selected text with the default model',
+      'aria.undo': 'Put the original draft back',
       'hint.idle': 'Rewrite the draft into a clearer prompt',
+      'hint.selection': 'Rewrite only the selected text',
       'hint.empty': 'Type a prompt first',
       'hint.locked': 'Wait for the current send to settle',
+      'hint.shortcut': 'Shortcut: Cmd/Ctrl + Shift + P',
       'note.done': 'The draft was replaced with the polished prompt.',
+      'note.selection': 'The selection was replaced with the polished text.',
+      'note.undo': 'The original draft is back.',
       'note.stale': 'The draft changed while polishing, so the result was not applied.',
+      'note.truncated': 'The model hit its output limit, so the rewrite may be cut off.',
+      'note.chips': 'Some inline references could not be placed in the rewrite and were dropped.',
       'note.tooLong': 'That prompt is too long to polish (limit 8000 characters).',
       'note.noModel': 'No default model is configured. Choose one in Settings.',
       'note.modelFailed': 'The model request failed. Try again.',
@@ -39,6 +51,15 @@ window.__ModuleLoader__.load({
       'dock.placeholder': 'Type your own answer…',
       'dock.close': 'Dismiss',
       'dock.aria': 'Prompt polish result',
+      'panel.strength': 'Rewrite strength',
+      'panel.history': 'Recent results',
+      'panel.empty': 'Nothing polished yet',
+      'strength.conservative': 'Light',
+      'strength.standard': 'Standard',
+      'strength.bold': 'Bold',
+      'strength.conservative.hint': 'Keep the wording, fix structure and ambiguity',
+      'strength.standard.hint': 'Rewrite freely for clarity',
+      'strength.bold.hint': 'Restructure aggressively for the most executable shape',
     }
 
     const zh = {
@@ -47,12 +68,22 @@ window.__ModuleLoader__.load({
       'action.done': '已润色',
       'action.stale': '已跳过',
       'action.failed': '润色失败',
+      'action.undo': '还原',
+      'action.more': '选项',
       'aria': '用默认模型把草稿改写成更清晰的提示词',
+      'aria.selection': '用默认模型改写选中的那段文字',
+      'aria.undo': '把原草稿放回去',
       'hint.idle': '把草稿改写成更清晰的提示词',
+      'hint.selection': '只改写选中的那段',
       'hint.empty': '请先输入提示词',
       'hint.locked': '等当前发送结束后再试',
+      'hint.shortcut': '快捷键：Cmd/Ctrl + Shift + P',
       'note.done': '草稿已替换为润色后的提示词。',
+      'note.selection': '选中的文字已替换为润色结果。',
+      'note.undo': '原草稿已还原。',
       'note.stale': '润色期间草稿被改动，结果未应用。',
+      'note.truncated': '模型达到输出上限，改写可能被截断。',
+      'note.chips': '部分行内引用没能在改写结果里找到位置，已丢弃。',
       'note.tooLong': '提示词太长，无法润色（上限 8000 字）。',
       'note.noModel': '还没有设置默认模型，请先在设置里选一个。',
       'note.modelFailed': '模型调用失败，请重试。',
@@ -68,6 +99,15 @@ window.__ModuleLoader__.load({
       'dock.placeholder': '自己写一个答案…',
       'dock.close': '收起',
       'dock.aria': '提示词润色结果',
+      'panel.strength': '改写力度',
+      'panel.history': '最近结果',
+      'panel.empty': '还没有润色过',
+      'strength.conservative': '轻改',
+      'strength.standard': '标准',
+      'strength.bold': '重写',
+      'strength.conservative.hint': '保留原措辞，只理顺结构、消除歧义',
+      'strength.standard.hint': '为了清晰可以自由改写',
+      'strength.bold.hint': '大胆重构，取最可执行的写法',
     }
 
     /** Host error codes mapped to readable copy; unknown codes fall through. */
@@ -94,7 +134,17 @@ window.__ModuleLoader__.load({
       'background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));',
       'color:var(--dsw-alias-label-primary,#111827)}}',
       '.pp-btn:disabled{cursor:default;opacity:.5}',
+      '.pp-btn[data-tone="done"]{color:var(--dsw-alias-state-success-primary,#15803d)}',
+      '.pp-btn[data-tone="error"]{color:var(--dsw-alias-state-error-primary,#dc2626)}',
+      '.pp-btn[data-tone="undo"]{color:var(--dsw-alias-state-business-primary,#4176e6)}',
       '.pp-icon{display:block;flex:none;width:14px;height:14px}',
+      '.pp-more{display:inline-flex;align-items:center;justify-content:center;width:20px;height:28px;',
+      'padding:0;border:none;border-radius:var(--dsw-radius-sm,8px);background:transparent;',
+      'color:var(--dsw-alias-label-secondary,#6b7280);font:inherit;font-size:10px;line-height:1;cursor:pointer}',
+      '@media (hover:hover){.pp-more:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));',
+      'color:var(--dsw-alias-label-primary,#111827)}}',
+      '.pp-more[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));',
+      'color:var(--dsw-alias-label-primary,#111827)}',
       // Result card under the composer
       '.pp-dock{display:flex;flex-direction:column;gap:8px;margin:0 0 6px;padding:10px 12px;',
       'border:0.5px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));border-radius:12px;',
@@ -137,6 +187,24 @@ window.__ModuleLoader__.load({
       'background:var(--dsw-alias-state-business-primary,#4176e6);color:#fff;font:inherit;',
       'font-size:12px;cursor:pointer}',
       '.pp-primary:disabled{cursor:default;opacity:.5}',
+      // Options panel: strength + history
+      '.pp-panel{display:flex;flex-direction:column;gap:8px}',
+      '.pp-label{color:var(--dsw-alias-label-secondary,#6b7280);font-size:11px;letter-spacing:.03em;',
+      'text-transform:uppercase}',
+      '.pp-seg{display:flex;gap:2px;padding:2px;border-radius:999px;',
+      'border:0.5px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));width:max-content}',
+      '.pp-seg button{height:24px;padding:0 10px;border:none;border-radius:999px;background:transparent;',
+      'color:var(--dsw-alias-label-secondary,#6b7280);font:inherit;font-size:12px;cursor:pointer}',
+      '@media (hover:hover){.pp-seg button:hover:not([aria-pressed="true"]){',
+      'background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1));color:var(--dsw-alias-label-primary,#111827)}}',
+      '.pp-seg button[aria-pressed="true"]{background:var(--dsw-alias-state-business-primary,#4176e6);color:#fff}',
+      '.pp-hist{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}',
+      '.pp-hist button{display:flex;gap:6px;width:100%;padding:5px 8px;border:0.5px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));',
+      'border-radius:var(--dsw-radius-sm,8px);background:transparent;color:inherit;font:inherit;',
+      'font-size:12px;text-align:left;cursor:pointer;overflow:hidden}',
+      '@media (hover:hover){.pp-hist button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.08))}}',
+      '.pp-hist .pp-text{-webkit-line-clamp:1}',
+      '.pp-muted{color:var(--dsw-alias-label-secondary,#6b7280);font-size:12px}',
       '.pp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;',
       'clip:rect(0 0 0 0);white-space:nowrap;border:0}',
     ].join('')
@@ -144,7 +212,18 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------- state --
     // One tiny store per Session: both slot entries render from it, so an answer
     // or a chosen rewrite updates the button and the card together.
-    const INITIAL = { phase: 'idle', variants: [], questions: [], note: null, model: '' }
+    const INITIAL = {
+      phase: 'idle',
+      variants: [],
+      questions: [],
+      note: null,
+      model: '',
+      truncated: false,
+      strength: 'standard',
+      undo: null,
+      history: [],
+      panelOpen: false,
+    }
     const stores = new Map()
 
     function storeOf(sessionId) {
@@ -190,11 +269,64 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Place each reference at the first spot its clipboard text survives in the
+     * rewrite. A reference the model dropped cannot be positioned, so it is
+     * reported instead of silently moved.
+     */
+    function rebuildReferences(text, occurrences) {
+      const references = []
+      let dropped = 0
+      let cursor = 0
+      for (const occurrence of occurrences) {
+        const needle = occurrence.clipboardText
+        const at = typeof needle === 'string' && needle !== '' ? text.indexOf(needle, cursor) : -1
+        if (at === -1) {
+          dropped += 1
+          continue
+        }
+        references.push({
+          source: occurrence.source,
+          ref: occurrence.ref,
+          offset: at,
+          length: needle.length,
+          label: occurrence.label,
+          ...(occurrence.appearance === undefined ? {} : { appearance: occurrence.appearance }),
+          clipboardText: needle,
+          ...(occurrence.invalid === true ? { invalid: true } : {}),
+        })
+        cursor = at + needle.length
+      }
+      return { references, dropped }
+    }
+
+    /** Write text back, keeping references and quotes when the caller has them. */
+    function writeDraft(inputActions, text, references, quotes) {
+      const hasExtras = (references !== undefined && references.length > 0)
+        || (quotes !== undefined && quotes.length > 0)
+      if (!hasExtras) {
+        inputActions.setDraft(text)
+        return
+      }
+      inputActions.setDraft({
+        text,
+        references: references ?? [],
+        ...(quotes === undefined || quotes.length === 0 ? {} : { quotes }),
+      })
+    }
+
+    /** Remember one applied result so the panel can bring it back. */
+    function pushHistory(store, text, model) {
+      const entry = { text, model, at: Date.now() }
+      const history = [entry, ...store.snapshot.history].slice(0, HISTORY_LIMIT)
+      return history
+    }
+
+    /**
      * Ask the host for rewrites, then either replace the draft, offer a choice,
      * or surface the questions that would sharpen the answer.
      */
     async function runPolish(store, options) {
-      const { prompt, clarification, getDraft, inputActions } = options
+      const { prompt, clarification, selection, getDraft, getOccurrences, inputActions } = options
       const sent = typeof prompt === 'string' ? prompt.trim() : ''
       if (store.busy) return
       if (sent === '') {
@@ -204,13 +336,37 @@ window.__ModuleLoader__.load({
       store.busy = true
       const controller = new AbortController()
       store.controller = controller
-      publish(store, { phase: 'running', note: null, variants: [], questions: [] })
+      publish(store, { phase: 'running', note: null, variants: [], questions: [], truncated: false })
       const release = () => {
         store.busy = false
         store.controller = undefined
       }
+      const target = selection ?? null
+
+      // Apply one rewrite, honouring the current draft and any selection.
+      const apply = rewritten => {
+        const current = typeof getDraft === 'function' ? getDraft() : sent
+        const currentText = typeof current === 'string' ? current : sent
+        if (target !== null) {
+          // A selection edit leaves the rest of the draft untouched.
+          if (currentText !== target.fullText) return 'stale'
+          const next = currentText.slice(0, target.start) + rewritten + currentText.slice(target.end)
+          writeDraft(inputActions, next, getOccurrences?.(), undefined)
+          return 'applied'
+        }
+        if (currentText.trim() !== sent) return 'stale'
+        const occurrences = getOccurrences?.() ?? []
+        if (occurrences.length > 0) {
+          const { references, dropped } = rebuildReferences(rewritten, occurrences)
+          writeDraft(inputActions, rewritten, references, undefined)
+          return dropped > 0 ? 'chips' : 'applied'
+        }
+        writeDraft(inputActions, rewritten, [], undefined)
+        return 'applied'
+      }
+
       try {
-        const body = { prompt: sent }
+        const body = { prompt: sent, strength: store.snapshot.strength }
         if (typeof clarification === 'string' && clarification.trim() !== '') {
           body.clarification = clarification.trim()
         }
@@ -226,6 +382,7 @@ window.__ModuleLoader__.load({
             dshCode: payload?.error?.code ?? `http-${response.status}`,
           })
         }
+        const truncated = payload.truncated === true
         if (payload.kind === 'questions') {
           release()
           const questions = Array.isArray(payload.questions)
@@ -240,19 +397,32 @@ window.__ModuleLoader__.load({
         const variants = Array.isArray(payload.variants) ? payload.variants.filter(v => typeof v === 'string' && v.trim() !== '') : []
         if (variants.length === 0) throw Object.assign(new Error(''), { dshCode: 'empty-result' })
         if (variants.length === 1) {
-          // Never overwrite text the user typed while the model was working.
-          const current = typeof getDraft === 'function' ? getDraft() : sent
           release()
-          if (typeof current === 'string' && current.trim() !== sent) {
+          // Keep the pre-edit draft so the button can put it back.
+          const before = typeof getDraft === 'function' ? getDraft() : sent
+          const beforeOccurrences = getOccurrences?.() ?? []
+          const outcome = apply(variants[0])
+          if (outcome === 'stale') {
             publish(store, { phase: 'idle', note: { tone: 'stale', key: 'note.stale' } })
             return
           }
-          inputActions.setDraft(variants[0])
-          publish(store, { phase: 'idle', variants: [], questions: [], note: { tone: 'done', key: 'note.done' }, model: payload.model ?? '' })
+          const note = outcome === 'chips' ? { tone: 'warn', key: 'note.chips' }
+            : truncated ? { tone: 'warn', key: 'note.truncated' }
+              : { tone: 'done', key: target === null ? 'note.done' : 'note.selection' }
+          publish(store, {
+            phase: 'idle',
+            variants: [],
+            questions: [],
+            truncated,
+            note,
+            model: payload.model ?? '',
+            undo: { text: before, occurrences: beforeOccurrences },
+            history: pushHistory(store, variants[0], payload.model ?? ''),
+          })
           return
         }
         release()
-        publish(store, { phase: 'variants', variants, questions: [], model: payload.model ?? '' })
+        publish(store, { phase: 'variants', variants, questions: [], truncated, model: payload.model ?? '' })
       } catch (error) {
         release()
         if (error?.name === 'AbortError') {
@@ -281,14 +451,17 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** The composer button. */
+    /** The composer button, its options toggle, and the undo face. */
     function PolishButton({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
       const state = useStore(store)
       const draft = useInput(selector => selector.draft)
       const inputPhase = useInput(selector => selector.phase)
+      const occurrences = useInput(selector => selector.occurrences)
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
+      const latestOccurrences = React.useRef(occurrences)
+      latestOccurrences.current = occurrences
 
       React.useEffect(() => () => { store.controller?.abort() }, [store])
 
@@ -302,39 +475,99 @@ window.__ModuleLoader__.load({
       const text = typeof draft === 'string' ? draft.trim() : ''
       const plain = inputPhase === 'plain'
       const busy = state.phase === 'running'
-      const disabled = busy || text === '' || !plain
+      // The undo face wins while the draft still holds what the plugin wrote.
+      const canUndo = state.undo !== null && typeof draft === 'string' && draft === state.undo.text
       const note = state.note
       const noteText = note === null ? '' : note.key === undefined ? note.text : t(note.key)
 
+      const runSelection = React.useCallback(() => {
+        if (busy || !plain) return
+        const current = typeof latestDraft.current === 'string' ? latestDraft.current : ''
+        let span
+        try {
+          span = inputActions.captureInsertion()
+        } catch {
+          span = undefined
+        }
+        const hasSelection = span !== undefined && typeof span.start === 'number'
+          && typeof span.end === 'number' && span.end > span.start
+        if (!hasSelection) {
+          void runPolish(store, {
+            prompt: current,
+            getDraft: () => latestDraft.current,
+            getOccurrences: () => latestOccurrences.current ?? [],
+            inputActions,
+          })
+          return
+        }
+        const selected = current.slice(span.start, span.end)
+        if (selected.trim() === '') return
+        void runPolish(store, {
+          prompt: selected,
+          selection: { start: span.start, end: span.end, fullText: current },
+          getDraft: () => latestDraft.current,
+          getOccurrences: () => latestOccurrences.current ?? [],
+          inputActions,
+        })
+      }, [busy, plain, inputActions, store])
+
+      // Cmd/Ctrl + Shift + P, ignored while typing inside another field.
+      React.useEffect(() => {
+        const onKey = event => {
+          const isPolishKey = (event.metaKey || event.ctrlKey) && event.shiftKey
+            && (event.key === 'P' || event.key === 'p')
+          if (!isPolishKey) return
+          const active = document.activeElement
+          if (active !== null && active !== undefined && active !== document.body) {
+            const insideComposer = typeof active.closest === 'function'
+              && active.closest('[data-dsh-composer], .composer, [contenteditable="true"]') !== null
+            if (!insideComposer && active.tagName !== 'BODY') return
+          }
+          event.preventDefault()
+          runSelection()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => { window.removeEventListener('keydown', onKey) }
+      }, [runSelection])
+
+      const restore = () => {
+        const undo = state.undo
+        if (undo === null) return
+        writeDraft(inputActions, undo.text, undo.occurrences ?? [], undefined)
+        publish(store, { undo: null, note: { tone: 'done', key: 'note.undo' } })
+      }
+
+      const disabled = busy || (text === '' && !canUndo) || !plain
       const label = busy ? t('action.busy')
-        : note === null ? t('action.idle')
-          : note.tone === 'error' ? t('action.failed')
-            : note.tone === 'stale' ? t('action.stale') : t('action.done')
+        : canUndo ? t('action.undo')
+          : note === null ? t('action.idle')
+            : note.tone === 'error' ? t('action.failed')
+              : note.tone === 'stale' ? t('action.stale') : t('action.done')
       const title = busy ? t('action.busy')
-        : text === '' ? t('hint.empty')
-          : !plain ? t('hint.locked')
-            : note !== null ? noteText
-              : state.phase === 'variants' ? t('dock.variants')
-                : state.phase === 'questions' ? t('dock.questions')
-                  : t('hint.idle')
+        : canUndo ? t('aria.undo')
+          : text === '' ? t('hint.empty')
+            : !plain ? t('hint.locked')
+              : note !== null ? noteText : t('hint.idle')
 
       return h(React.Fragment, null,
         h('button', {
           type: 'button',
           className: 'pp-btn',
-          'data-tone': note === null ? undefined : note.tone,
+          'data-tone': canUndo ? 'undo' : note === null ? undefined : note.tone,
           disabled,
           title,
           'aria-label': t('aria'),
           'aria-busy': busy || undefined,
-          onClick: () => {
-            void runPolish(store, {
-              prompt: text,
-              getDraft: () => latestDraft.current,
-              inputActions,
-            })
-          },
+          onClick: canUndo ? restore : runSelection,
         }, h(SparkleIcon, null), h('span', null, label)),
+        h('button', {
+          type: 'button',
+          className: 'pp-more',
+          'aria-label': t('action.more'),
+          'aria-expanded': state.panelOpen ? 'true' : 'false',
+          title: t('action.more'),
+          onClick: () => { publish(store, { panelOpen: !state.panelOpen }) },
+        }, '▾'),
         h('span', { className: 'pp-sr', role: 'status', 'aria-live': 'polite' }, noteText),
       )
     }
@@ -361,21 +594,73 @@ window.__ModuleLoader__.load({
       return typeof answer.option === 'string' ? answer.option : ''
     }
 
-    /** The card under the composer: rewrite chooser or clarifying questions. */
+    /** The card under the composer: options, rewrite chooser, or questions. */
     function PolishDock({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
       const state = useStore(store)
       const draft = useInput(selector => selector.draft)
+      const occurrences = useInput(selector => selector.occurrences)
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
+      const latestOccurrences = React.useRef(occurrences)
+      latestOccurrences.current = occurrences
       const [answers, setAnswers] = React.useState({})
 
       React.useEffect(() => { setAnswers({}) }, [state.phase, state.questions])
 
       const open = state.phase === 'variants' || state.phase === 'questions'
-      if (!open) return null
+      if (!open && !state.panelOpen) return null
 
       const dismiss = () => { publish(store, { phase: 'idle', variants: [], questions: [] }) }
+
+      if (state.panelOpen) {
+        return h('div', { className: 'pp-dock', role: 'group', 'aria-label': t('dock.aria') },
+          h('div', { className: 'pp-dock-head' },
+            h('span', { className: 'pp-dock-title' }, t('action.more')),
+            h('button', {
+              type: 'button',
+              className: 'pp-close',
+              'aria-label': t('dock.close'),
+              onClick: () => { publish(store, { panelOpen: false }) },
+            }, '×'),
+          ),
+          h('div', { className: 'pp-panel' },
+            h('span', { className: 'pp-label' }, t('panel.strength')),
+            h('div', { className: 'pp-seg', role: 'group', 'aria-label': t('panel.strength') },
+              ...STRENGTHS.map(id => h('button', {
+                type: 'button',
+                key: id,
+                'aria-pressed': state.strength === id ? 'true' : 'false',
+                title: t(`strength.${id}.hint`),
+                onClick: () => { publish(store, { strength: id }) },
+              }, t(`strength.${id}`))),
+            ),
+            h('span', { className: 'pp-label' }, t('panel.history')),
+            state.history.length === 0
+              ? h('span', { className: 'pp-muted' }, t('panel.empty'))
+              : h('ul', { className: 'pp-hist' }, state.history.map((entry, index) => h('li', { key: `${entry.at}-${index}` },
+                h('button', {
+                  type: 'button',
+                  title: entry.text,
+                  onClick: () => {
+                    const before = typeof latestDraft.current === 'string' ? latestDraft.current : ''
+                    writeDraft(inputActions, entry.text, latestOccurrences.current ?? [], undefined)
+                    publish(store, {
+                      panelOpen: false,
+                      undo: { text: before, occurrences: latestOccurrences.current ?? [] },
+                      note: { tone: 'done', key: 'note.done' },
+                    })
+                  },
+                },
+                  h('span', { className: 'pp-index' }, String(index + 1)),
+                  h('span', { className: 'pp-text' }, preview(entry.text)),
+                ),
+              ))),
+            h('span', { className: 'pp-muted' }, t('hint.shortcut')),
+          ),
+        )
+      }
+
       const head = h('div', { className: 'pp-dock-head' },
         h('span', { className: 'pp-dock-title' },
           state.phase === 'variants' ? t('dock.variants') : t('dock.questions')),
@@ -383,8 +668,32 @@ window.__ModuleLoader__.load({
       )
 
       if (state.phase === 'variants') {
+        const use = variant => {
+          const before = typeof latestDraft.current === 'string' ? latestDraft.current : ''
+          const beforeOccurrences = latestOccurrences.current ?? []
+          let dropped = 0
+          if (beforeOccurrences.length > 0) {
+            const rebuilt = rebuildReferences(variant, beforeOccurrences)
+            writeDraft(inputActions, variant, rebuilt.references, undefined)
+            dropped = rebuilt.dropped
+          } else {
+            writeDraft(inputActions, variant, [], undefined)
+          }
+          const note = dropped > 0 ? { tone: 'warn', key: 'note.chips' }
+            : state.truncated ? { tone: 'warn', key: 'note.truncated' }
+              : { tone: 'done', key: 'note.done' }
+          publish(store, {
+            phase: 'idle',
+            variants: [],
+            questions: [],
+            note,
+            undo: { text: before, occurrences: beforeOccurrences },
+            history: pushHistory(store, variant, state.model),
+          })
+        }
         return h('div', { className: 'pp-dock', role: 'group', 'aria-label': t('dock.aria') },
           head,
+          state.truncated ? h('span', { className: 'pp-muted' }, t('note.truncated')) : null,
           h('div', { className: 'pp-body' },
             h('ul', { className: 'pp-list' }, state.variants.map((variant, index) => h('li', { key: index },
               h('button', {
@@ -392,10 +701,7 @@ window.__ModuleLoader__.load({
                 className: 'pp-row',
                 title: variant,
                 'aria-label': `${t('dock.use')} ${index + 1}`,
-                onClick: () => {
-                  inputActions.setDraft(variant)
-                  publish(store, { phase: 'idle', variants: [], questions: [], note: { tone: 'done', key: 'note.done' } })
-                },
+                onClick: () => { use(variant) },
               },
                 h('span', { className: 'pp-index' }, String(index + 1)),
                 h('span', { className: 'pp-text' }, preview(variant)),
@@ -414,6 +720,7 @@ window.__ModuleLoader__.load({
           prompt: typeof latestDraft.current === 'string' ? latestDraft.current : '',
           clarification,
           getDraft: () => latestDraft.current,
+          getOccurrences: () => latestOccurrences.current ?? [],
           inputActions,
         })
       }
