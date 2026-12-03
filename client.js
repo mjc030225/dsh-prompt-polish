@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-prompt-polish',
+  id: '@mjc030225/dsh-prompt-polish',
   factory(require) {
     const React = require('react')
     const h = React.createElement

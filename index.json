@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "title": {
+    "en": "jc Ma's DSH plugins",
+    "zh": "jc Ma 的 DSH 插件"
+  },
+  "description": {
+    "en": "Plugins for DeepSeek Harness by jc Ma.",
+    "zh": "jc Ma 为 DeepSeek Harness 写的插件。"
+  },
+  "plugins": [
+    {
+      "name": "@mjc030225/dsh-prompt-polish",
+      "title": {
+        "en": "Prompt polish",
+        "zh": "提示词润色"
+      },
+      "description": {
+        "en": "Adds a Polish button to the composer. The default model rewrites your draft into executable prompts, offers several versions to pick from, or asks clarifying questions with pickable answers.",
+        "zh": "在输入框加一个「润色」按钮：默认模型把草稿改写成可执行的提示词，给出多条备选供挑选，或缺信息时用可点选的选项反问。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2Ij4KICA8cGF0aCBkPSJNOSAxMi41IEwxNS41IDE4IEw5IDIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzNmNmY4ZiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0xNy41IDI0LjUgSDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMzZjZmOGYiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8cGF0aCBkPSJNMjYgNC41IEwyNy42IDcuOSBMMzEgOS41IEwyNy42IDExLjEgTDI2IDE0LjUgTDI0LjQgMTEuMSBMMjEgOS41IEwyNC40IDcuOSBaIiBmaWxsPSIjY2Y5MTM0Ii8+Cjwvc3ZnPg==",
+      "author": "jc Ma",
+      "homepage": "https://github.com/mjc030225/dsh-prompt-polish#readme",
+      "repository": {
+        "url": "https://github.com/mjc030225/dsh-prompt-polish"
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishTimestamp": 1790000000,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}

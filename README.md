@@ -41,6 +41,25 @@ Additional detail from the user:
 - Which stack should it use? → Plain HTML + CSS
 ```
 
+## Install from the plugin index
+
+DSH ships no central plugin store: a plugin index is one JSON file on any static
+host, and each user adds it by URL. This repository carries its own index, so the
+plugin is listed the same way any third-party bundle is.
+
+1. Open **Plugins** → **More** → **Experimental plugins** and switch on **Custom plugin indexes**. A **Discover** tab appears.
+2. In **Discover**, choose **Add index source** and paste:
+
+   ```
+   https://raw.githubusercontent.com/mjc030225/dsh-prompt-polish/main/index.json
+   ```
+
+3. Find **Prompt polish**, open its card, and install version 1.0.0.
+
+The index lists `@mjc030225/dsh-prompt-polish` from npm, so the usual compatibility
+and registry checks still run before anything is installed. [`index.json`](index.json)
+in this repository is the published file; edit it only if you fork and republish.
+
 ## Install
 
 The plugin is a local directory bundle. Three ways, whichever fits your setup:

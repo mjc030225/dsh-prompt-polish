@@ -41,6 +41,21 @@ Additional detail from the user:
 - 用什么技术栈？ → 纯 HTML + CSS
 ```
 
+## 从插件索引安装
+
+DSH 没有集中的插件商店：一份插件索引就是一个 JSON 文件，放在任意静态托管上，用户自己填 URL 添加。本仓库自带这份索引，所以它的上架方式和任何第三方 bundle 一样。
+
+1. 打开 **Plugins** → **More** → **Experimental plugins**，开启 **Custom plugin indexes**。页面会多出一个 **Discover** 标签。
+2. 在 **Discover** 里选 **Add index source**，粘贴：
+
+   ```
+   https://raw.githubusercontent.com/mjc030225/dsh-prompt-polish/main/index.json
+   ```
+
+3. 找到 **Prompt polish**，打开卡片，安装 1.0.0。
+
+索引里列的是 npm 上的 `@mjc030225/dsh-prompt-polish`，所以安装前仍会走正常的兼容性与源校验。仓库里的 [`index.json`](index.json) 就是发布出去的那份文件；只有你 fork 后另发，才需要改它。
+
 ## 安装
 
 插件是本地目录形式的 bundle，挑一种顺手的：
