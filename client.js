@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
       'note.badRequest': 'The request was malformed. Reload the page and retry.',
       'note.network': 'Cannot reach the DSH service.',
       'note.rejected': 'The request was rejected. Reload the page and retry.',
+      'note.busy': 'A polish request is still running. Try again in a moment.',
       'dock.variants': 'Pick a rewrite',
       'dock.questions': 'Answer these and the rewrite gets precise',
       'dock.use': 'Use this',
@@ -91,6 +92,7 @@ window.__ModuleLoader__.load({
       'note.badRequest': '请求格式有误，请刷新页面后重试。',
       'note.network': '连不上 DSH 服务。',
       'note.rejected': '请求被拒绝，请刷新页面后重试。',
+      'note.busy': '上一次润色还没结束，稍等一下再试。',
       'dock.variants': '挑一条更合适的写法',
       'dock.questions': '回答这几个问题，改写才能更准',
       'dock.use': '用这条',
@@ -225,9 +227,20 @@ window.__ModuleLoader__.load({
       panelOpen: false,
     }
     const stores = new Map()
+    let anonymousSeq = 0
 
+    /**
+     * The store for one Session.
+     *
+     * A brand-new Session has no id yet, and every such Session would otherwise
+     * share one `default` store — inheriting another Session's running request
+     * and refusing clicks forever. A Session without an id therefore gets a
+     * store of its own, keyed by the input face it was mounted with.
+     */
     function storeOf(sessionId) {
-      const key = typeof sessionId === 'string' ? sessionId : 'default'
+      const key = typeof sessionId === 'string' && sessionId !== ''
+        ? sessionId
+        : `anonymous:${anonymousSeq += 1}`
       let store = stores.get(key)
       if (store === undefined) {
         store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
@@ -328,7 +341,12 @@ window.__ModuleLoader__.load({
     async function runPolish(store, options) {
       const { prompt, clarification, selection, getDraft, getOccurrences, inputActions } = options
       const sent = typeof prompt === 'string' ? prompt.trim() : ''
-      if (store.busy) return
+      if (store.busy) {
+        // A request is still open for this Session. Silence here looks like a
+        // dead button, so report it and let the next click retry.
+        publish(store, { note: { tone: 'warn', key: 'note.busy' } })
+        return
+      }
       if (sent === '') {
         publish(store, { phase: 'idle', note: { tone: 'error', key: 'hint.empty' } })
         return
@@ -481,7 +499,14 @@ window.__ModuleLoader__.load({
       const noteText = note === null ? '' : note.key === undefined ? note.text : t(note.key)
 
       const runSelection = React.useCallback(() => {
-        if (busy || !plain) return
+        if (busy) {
+          publish(store, { note: { tone: 'warn', key: 'note.busy' } })
+          return
+        }
+        if (!plain) {
+          publish(store, { note: { tone: 'warn', key: 'hint.locked' } })
+          return
+        }
         const current = typeof latestDraft.current === 'string' ? latestDraft.current : ''
         let span
         try {
@@ -501,7 +526,17 @@ window.__ModuleLoader__.load({
           return
         }
         const selected = current.slice(span.start, span.end)
-        if (selected.trim() === '') return
+        if (selected.trim() === '') {
+          // A stale or empty span is not a reason to do nothing: polish the
+          // whole draft, which is what the user meant by clicking.
+          void runPolish(store, {
+            prompt: current,
+            getDraft: () => latestDraft.current,
+            getOccurrences: () => latestOccurrences.current ?? [],
+            inputActions,
+          })
+          return
+        }
         void runPolish(store, {
           prompt: selected,
           selection: { start: span.start, end: span.end, fullText: current },
@@ -828,14 +863,22 @@ window.__ModuleLoader__.load({
       return ok
     }
 
+    /**
+     * Key each entry by its Session.
+     *
+     * A slot entry survives a Session switch, so without a key React reuses the
+     * instance and its hooks stay bound to the previous Session's input face —
+     * the button then acts on a draft that is no longer on screen. The key
+     * forces a fresh mount per Session.
+     */
     function ButtonEntry(props) {
       if (!hasInputFace(props)) return null
-      return withStyle(h(PolishButton, props))
+      return withStyle(h(PolishButton, { ...props, key: String(props.sessionId) }))
     }
 
     function DockEntry(props) {
       if (!hasInputFace(props)) return null
-      return withStyle(h(PolishDock, props))
+      return withStyle(h(PolishDock, { ...props, key: String(props.sessionId) }))
     }
 
     return {
