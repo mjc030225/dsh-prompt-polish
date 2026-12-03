@@ -233,7 +233,6 @@ window.__ModuleLoader__.load({
       panelOpen: false,
     }
     const stores = new Map()
-    let anonymousSeq = 0
 
     /**
      * The store for one Session.
@@ -244,9 +243,12 @@ window.__ModuleLoader__.load({
      * store of its own, keyed by the input face it was mounted with.
      */
     function storeOf(sessionId) {
+      // One key per Session. A Session without an id must still get ONE shared
+      // store, not a fresh one per call — the button and the card are separate
+      // entries, and a per-call key left them talking past each other.
       const key = typeof sessionId === 'string' && sessionId !== ''
         ? sessionId
-        : `anonymous:${anonymousSeq += 1}`
+        : 'anonymous'
       let store = stores.get(key)
       if (store === undefined) {
         store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
