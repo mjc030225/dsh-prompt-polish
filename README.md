@@ -185,6 +185,22 @@ The route is not open to the network: every request passes `ctx.connection.reque
 
 Error codes: `prompt-required`, `prompt-too-long`, `clarification-too-long`, `payload-too-large`, `invalid-json`, `model-unavailable`, `model-failed`, `empty-result`, `internal-error`, `untrusted-request`.
 
+## Reply handling
+
+The model is asked for one JSON object and told never to return both `variants`
+and `questions` at once. It does not always comply, so the host tolerates the
+shapes that actually arrive:
+
+- **Several objects in one reply** are scanned separately and merged; duplicates
+  are dropped, and questions win over variants because an answer would invalidate
+  the rewrite list anyway.
+- **JSON wrapped in prose or a code fence** is extracted.
+- **A reply that looks like JSON but does not parse** fails with
+  `unparseable-reply` instead of being written to your draft.
+- **Plain prose** is still accepted as a single rewrite.
+- The browser applies the same rule before writing: a candidate that carries a
+  `"variants"` or `"questions"` key never reaches the composer.
+
 ## Limits and trade-offs
 
 - **A rewrite replaces the draft, and none is kept.** The plugin stores no copy of what it replaced; the composer's own undo is not guaranteed to bring it back.

@@ -179,6 +179,16 @@ content-type: application/json
 
 错误码：`prompt-required`、`prompt-too-long`、`clarification-too-long`、`payload-too-large`、`invalid-json`、`model-unavailable`、`model-failed`、`empty-result`、`internal-error`、`untrusted-request`。
 
+## 回复的容错
+
+提示词要求模型只返回一个 JSON 对象，且不许同时给 `variants` 和 `questions`。它并不总是听话，所以宿主会容忍实际出现的几种形态：
+
+- **一次返回多个对象**：逐个扫描后合并，重复项去掉；问题优先于候选，因为一旦你回答了，那批候选就过期了。
+- **JSON 被正文或代码围栏包住**：照样能提取。
+- **看着像 JSON 但解析失败**：报 `unparseable-reply`，而不是把原文写进你的草稿。
+- **纯文本**：仍当作一条改写接受。
+- 浏览器在写回前还会再拦一道：带 `"variants"` 或 `"questions"` 键的候选不会进入输入框。
+
 ## 限制与取舍
 
 - **改写会替换草稿，且不保留副本。** 插件不存被替换的原文；输入框自身的撤销不保证能救回来。

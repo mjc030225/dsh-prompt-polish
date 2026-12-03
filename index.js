@@ -113,7 +113,8 @@ function systemPrompt(options) {
   }
   lines.push(
     '',
-    'Reply with one JSON object and nothing else: no prose, no code fences.',
+    'Reply with exactly one JSON object and nothing else: no prose, no code fences, no second object.',
+    'Never return both keys. Either rewrite the idea (variants) or ask (questions) — never both in one reply.',
     '',
     '{"variants": ["...", "..."]}',
     `One variant when one clear improvement exists. Two or ${options.maxVariants} only when the idea genuinely supports different readings, such as a different deliverable, scope, or audience. Variants must differ in substance, never as rewordings of the same prompt.`,
@@ -163,32 +164,106 @@ function questionList(value) {
  * @param maxVariants - cap on returned rewrites.
  * @returns the questions or variants it asked for, or undefined when unusable.
  */
-function readReply(text, maxVariants) {
-  const trimmed = text.trim()
-  const candidates = [trimmed]
-  const start = trimmed.indexOf('{')
-  const end = trimmed.lastIndexOf('}')
-  if (start !== -1 && end > start) candidates.push(trimmed.slice(start, end + 1))
-  if (trimmed.startsWith('```')) {
-    candidates.push(trimmed.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, ''))
-  }
-  for (const candidate of candidates) {
-    let parsed
-    try {
-      parsed = JSON.parse(candidate)
-    } catch {
+/**
+ * Every balanced top-level `{...}` in the text, outermost only.
+ *
+ * Models routinely answer with two objects side by side, or wrap one in prose.
+ * Parsing each candidate separately recovers both; parsing the whole text never
+ * would, because two concatenated objects are not valid JSON.
+ * @param text - raw model output.
+ * @returns the candidate substrings, in order.
+ */
+function jsonObjects(text) {
+  const found = []
+  let depth = 0
+  let from = -1
+  let inString = false
+  let escaped = false
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') inString = false
       continue
     }
-    if (parsed === null || typeof parsed !== 'object') continue
-    const questions = questionList(parsed.questions)
-    if (questions.length > 0) return { kind: 'questions', questions }
-    const variants = stringList(parsed.variants, maxVariants)
-    if (variants.length > 0) return { kind: 'variants', variants }
+    if (char === '"') { inString = true; continue }
+    if (char === '{') {
+      if (depth === 0) from = index
+      depth += 1
+    } else if (char === '}') {
+      if (depth === 0) continue
+      depth -= 1
+      if (depth === 0 && from !== -1) {
+        found.push(text.slice(from, index + 1))
+        from = -1
+      }
+    }
   }
-  // The model ignored the contract but still produced prose: keep it usable as
-  // one rewrite rather than failing a click the user already paid for.
-  if (trimmed !== '') return { kind: 'variants', variants: [trimmed] }
-  return undefined
+  return found
+}
+
+/**
+ * Read the model's reply, accepting several objects and both payload kinds.
+ * @param text - raw model output.
+ * @param maxVariants - cap on returned rewrites.
+ * @returns the questions or variants it asked for, or undefined when unusable.
+ */
+function readReply(text, maxVariants) {
+  const trimmed = text.trim()
+  if (trimmed === '') return undefined
+
+  const questions = []
+  const variants = []
+  const seenQuestion = new Set()
+  const seenVariant = new Set()
+
+  const collect = parsed => {
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return
+    for (const question of questionList(parsed.questions)) {
+      if (seenQuestion.has(question.question)) continue
+      seenQuestion.add(question.question)
+      questions.push(question)
+    }
+    for (const variant of stringList(parsed.variants, maxVariants * 2)) {
+      if (seenVariant.has(variant)) continue
+      seenVariant.add(variant)
+      variants.push(variant)
+    }
+  }
+
+  for (const candidate of [trimmed, ...jsonObjects(trimmed)]) {
+    try {
+      collect(JSON.parse(candidate))
+    } catch {
+      // Not JSON on its own; the next candidate may be.
+    }
+  }
+
+  // A fenced block whose braces did not survive the scan above.
+  if (questions.length === 0 && variants.length === 0 && trimmed.startsWith('```')) {
+    const inner = trimmed.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '')
+    for (const candidate of [inner, ...jsonObjects(inner)]) {
+      try {
+        collect(JSON.parse(candidate))
+      } catch {
+        // Ignore a fenced block that still is not JSON.
+      }
+    }
+  }
+
+  // Questions win: they gate the next attempt, so offering both at once would
+  // leave the rewrite list stale the moment an answer arrives.
+  if (questions.length > 0) return { kind: 'questions', questions: questions.slice(0, MAX_QUESTIONS) }
+  if (variants.length > 0) return { kind: 'variants', variants: variants.slice(0, maxVariants) }
+
+  // No JSON at all: the model answered in prose, which is a usable rewrite.
+  // Text that looks like JSON but did not parse is not: writing it back would
+  // put `{"variants": ...}` in the user's draft.
+  if (trimmed.includes('{') || trimmed.includes('}')) {
+    throw new PolishError(502, 'unparseable-reply', 'The model reply was not valid JSON.')
+  }
+  return { kind: 'variants', variants: [trimmed] }
 }
 
 /**

@@ -394,7 +394,7 @@ window.__ModuleLoader__.load({
           publish(store, { phase: 'questions', questions, variants: [], model: payload.model ?? '' })
           return
         }
-        const variants = Array.isArray(payload.variants) ? payload.variants.filter(v => typeof v === 'string' && v.trim() !== '') : []
+        const variants = Array.isArray(payload.variants) ? payload.variants.filter(v => looksLikePrompt(v)) : []
         if (variants.length === 0) throw Object.assign(new Error(''), { dshCode: 'empty-result' })
         if (variants.length === 1) {
           release()
@@ -572,6 +572,25 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Whether a rewrite is safe to put in the composer.
+     *
+     * The host already refuses an unparseable reply, but a rewrite that still
+     * carries JSON scaffolding must never reach the draft: that is how a raw
+     * `{"variants": ...}` payload once replaced the user's text.
+     * @param text - one candidate rewrite.
+     * @returns false for empty text or text that is a JSON payload.
+     */
+    function looksLikePrompt(text) {
+      if (typeof text !== 'string') return false
+      const trimmed = text.trim()
+      if (trimmed === '') return false
+      if (!trimmed.includes('{') && !trimmed.includes('}')) return true
+      // Braces are fine inside a prompt; a payload key at the start is not.
+      if (!/^[{[]/.test(trimmed)) return true
+      return !/"(variants|questions)"\s*:/.test(trimmed)
+    }
+
     /** Shorten one rewrite for the chooser without losing its opening. */
     function preview(text) {
       const flat = text.replace(/\s+/g, ' ').trim()
@@ -669,6 +688,7 @@ window.__ModuleLoader__.load({
 
       if (state.phase === 'variants') {
         const use = variant => {
+          if (!looksLikePrompt(variant)) return
           const before = typeof latestDraft.current === 'string' ? latestDraft.current : ''
           const beforeOccurrences = latestOccurrences.current ?? []
           let dropped = 0
