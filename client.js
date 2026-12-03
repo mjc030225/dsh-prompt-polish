@@ -447,7 +447,9 @@ window.__ModuleLoader__.load({
           publish(store, { phase: 'idle' })
           return
         }
-        publish(store, { phase: 'idle', note: { tone: 'error', ...describeError(error) } })
+        const described = describeError(error)
+        console.warn('[prompt-polish] request failed:', error?.dshCode ?? '', error?.message ?? error)
+        publish(store, { phase: 'idle', note: { tone: 'error', ...described } })
       }
     }
 
@@ -573,10 +575,13 @@ window.__ModuleLoader__.load({
       }
 
       const disabled = busy || (text === '' && !canUndo) || !plain
+      // A failure shows its reason on the button itself: a tooltip alone is
+      // invisible when the user is looking at the composer.
+      const failure = note !== null && note.tone === 'error' ? noteText : ''
       const label = busy ? t('action.busy')
         : canUndo ? t('action.undo')
-          : note === null ? t('action.idle')
-            : note.tone === 'error' ? t('action.failed')
+          : failure !== '' ? failure.slice(0, 60)
+            : note === null ? t('action.idle')
               : note.tone === 'stale' ? t('action.stale') : t('action.done')
       const title = busy ? t('action.busy')
         : canUndo ? t('aria.undo')
