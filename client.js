@@ -159,10 +159,15 @@ window.__ModuleLoader__.load({
       '.pp-more[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));',
       'color:var(--dsw-alias-label-primary,#111827)}',
       // Result card under the composer
-      '.pp-dock{display:flex;flex-direction:column;gap:8px;margin:0 0 6px;padding:10px 12px;',
+      // The overlay anchor is a zero-height line at the composer's top edge, so
+      // `bottom: 100%` puts the card above the input, the way the slash menu and
+      // the model menu open.
+      '.pp-dock{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:90;',
+      'box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px 12px;',
       'border:0.5px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));border-radius:12px;',
-      'background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#111827);',
-      'font-size:13px;line-height:1.5}',
+      'background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1,#fff));',
+      'box-shadow:0 12px 32px rgba(0,0,0,.18);',
+      'color:var(--dsw-alias-label-primary,#111827);font-size:13px;line-height:1.5}',
       '.pp-dock-head{display:flex;align-items:center;gap:8px}',
       '.pp-dock-title{flex:auto;min-width:0;color:var(--dsw-alias-label-secondary,#6b7280);font-size:12px}',
       '.pp-close{flex:none;width:20px;height:20px;padding:0;border:none;border-radius:999px;',
@@ -1018,8 +1023,8 @@ window.__ModuleLoader__.load({
           order: 75,
           locale: NS,
         }, ButtonEntry))
-        ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-          name: 'conversation.composer.dock',
+        ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
+          name: 'conversation.input.overlay',
           id: 'prompt-polish',
           order: 70,
           locale: NS,
