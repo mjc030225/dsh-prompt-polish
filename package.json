@@ -1,6 +1,6 @@
 {
   "name": "@mjc030225/dsh-prompt-polish",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "type": "module",
   "description": "Adds a Polish button to the DeepSeek Harness composer: the default model rewrites your draft, offers several versions, or asks pickable clarifying questions",
   "author": {

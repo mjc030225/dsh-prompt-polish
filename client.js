@@ -238,27 +238,28 @@ window.__ModuleLoader__.load({
       panelOpen: false,
     }
     const stores = new Map()
+    let lastSessionId = null
 
     /**
-     * The store for one Session.
+     * One store for the plugin's two entries.
      *
-     * A brand-new Session has no id yet, and every such Session would otherwise
-     * share one `default` store — inheriting another Session's running request
-     * and refusing clicks forever. A Session without an id therefore gets a
-     * store of its own, keyed by the input face it was mounted with.
+     * The button and the card are separate slot entries, and a brand-new Session
+     * does not hand both the same id at the same instant — keying by id left
+     * each entry with its own store, so a chosen strength and an open panel were
+     * invisible to the other half. The composer only ever shows one Session at a
+     * time, so a single store is correct; it resets when the Session changes.
      */
+    let store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
+    let storeSessionId = null
+
     function storeOf(sessionId) {
-      // One key per Session. A Session without an id must still get ONE shared
-      // store, not a fresh one per call — the button and the card are separate
-      // entries, and a per-call key left them talking past each other.
-      const key = typeof sessionId === 'string' && sessionId !== ''
-        ? sessionId
-        : 'anonymous'
-      let store = stores.get(key)
-      if (store === undefined) {
+      const id = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
+      if (id !== null && storeSessionId !== null && id !== storeSessionId) {
+        // A different Session: drop the previous one's result and request.
+        store.controller?.abort()
         store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
-        stores.set(key, store)
       }
+      if (id !== null) storeSessionId = id
       return store
     }
 
