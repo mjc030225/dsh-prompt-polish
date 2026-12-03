@@ -397,7 +397,7 @@ window.__ModuleLoader__.load({
      * or surface the questions that would sharpen the answer.
      */
     async function runPolish(store, options) {
-      const { prompt, clarification, selection, getDraft, getOccurrences, inputActions } = options
+      const { prompt, clarification, selection, getDraft, getOccurrences, inputActions, sessionId } = options
       const sent = typeof prompt === 'string' ? prompt.trim() : ''
       if (store.busy) {
         // A request is still open for this Session. Silence here looks like a
@@ -443,6 +443,9 @@ window.__ModuleLoader__.load({
 
       try {
         const body = { prompt: sent, strength: store.snapshot.strength }
+        // The host reads this Session's surface so the rewrite can resolve what
+        // the draft refers to. Without an id there is simply no context.
+        if (typeof sessionId === 'string' && sessionId !== '') body.sessionId = sessionId
         if (typeof clarification === 'string' && clarification.trim() !== '') {
           body.clarification = clarification.trim()
         }
@@ -620,6 +623,7 @@ window.__ModuleLoader__.load({
             getDraft: () => latestDraft.current,
             getOccurrences: () => latestOccurrences.current ?? [],
             inputActions,
+            sessionId,
           })
           return
         }
@@ -632,6 +636,7 @@ window.__ModuleLoader__.load({
             getDraft: () => latestDraft.current,
             getOccurrences: () => latestOccurrences.current ?? [],
             inputActions,
+            sessionId,
           })
           return
         }
@@ -641,6 +646,7 @@ window.__ModuleLoader__.load({
           getDraft: () => latestDraft.current,
           getOccurrences: () => latestOccurrences.current ?? [],
           inputActions,
+          sessionId,
         })
       }, [busy, plain, inputActions, store])
 
@@ -880,6 +886,7 @@ window.__ModuleLoader__.load({
           getDraft: () => latestDraft.current,
           getOccurrences: () => latestOccurrences.current ?? [],
           inputActions,
+          sessionId,
         })
       }
 

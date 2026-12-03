@@ -86,6 +86,8 @@ try {
     strength: z.union(STRENGTHS.map(id => z.const(id))).default('standard'),
     maxVariants: z.number().default(3),
     timeoutMs: z.number().default(90_000),
+    context: z.boolean().default(true),
+    contextMessages: z.number().default(6),
     instruction: z.string(),
   })
 } catch {
@@ -108,6 +110,9 @@ function systemPrompt(options) {
   ]
   const strength = STRENGTH_RULES[options.strength]
   if (strength !== undefined) lines.push(`- ${strength}`)
+  if (options.hasContext === true) {
+    lines.push('- A recent conversation may precede the input. Use it only to resolve pronouns, shorthand, and unfinished thoughts; never rewrite it, never quote it, and never let it change the deliverable.')
+  }
   if (typeof options.instruction === 'string' && options.instruction.trim() !== '') {
     lines.push('', 'Additional instruction from the deployment:', options.instruction.trim())
   }
@@ -266,6 +271,50 @@ function readReply(text, maxVariants) {
   return { kind: 'variants', variants: [trimmed] }
 }
 
+/** One recent conversation turn, reduced to what a rewrite needs. */
+const MAX_TURN_CHARS = 1500
+
+/**
+ * The conversation a Session already has, oldest turn first.
+ *
+ * A rewrite that sees only the draft cannot resolve "this", "the previous one",
+ * or a half-finished thought that continues an earlier turn. The surface is the
+ * exact model-visible history, so the context matches what the agent itself saw.
+ * @param ctx - registrant context.
+ * @param sessionId - Session named by the request.
+ * @param limit - how many trailing turns to keep.
+ * @returns role/text pairs, empty when no backend or no Session is available.
+ */
+async function readConversation(ctx, sessionId, limit) {
+  const query = ctx.get('sessionQuery')
+  if (query === undefined || typeof sessionId !== 'string' || sessionId === '') return []
+  let snapshot
+  try {
+    snapshot = await query.readSurface(sessionId)
+  } catch {
+    // No readable history is not a failure of the polish itself.
+    return []
+  }
+  const events = Array.isArray(snapshot?.events) ? snapshot.events : []
+  const turns = []
+  for (const event of events) {
+    const role = event?.type === 'user/message' ? 'user'
+      : event?.type === 'assistant/message' ? 'assistant'
+        : null
+    if (role === null) continue
+    const message = role === 'user' ? event.data : event.data?.message
+    const blocks = Array.isArray(message?.content) ? message.content : []
+    const text = blocks
+      .filter(block => block?.type === 'text' && typeof block.text === 'string')
+      .map(block => block.text)
+      .join('\n')
+      .trim()
+    if (text === '') continue
+    turns.push({ role, text: text.length > MAX_TURN_CHARS ? `${text.slice(0, MAX_TURN_CHARS)}…` : text })
+  }
+  return turns.slice(-limit)
+}
+
 /**
  * Rewrite one prompt with the deployment's default model.
  * @param ctx - registrant context carrying `llm` and `agentDefaultModel`.
@@ -312,9 +361,26 @@ async function polish(ctx, config, request, signal) {
   const maxVariants = Number.isInteger(config.maxVariants) && config.maxVariants > 0
     ? Math.min(config.maxVariants, 5)
     : MAX_VARIANTS
-  const userText = clarification === ''
+
+  // Recent turns resolve what the draft refers to; they are never rewritten.
+  const contextLimit = Number.isInteger(config.contextMessages) && config.contextMessages > 0
+    ? Math.min(config.contextMessages, 20)
+    : 6
+  const conversation = config.context === false
+    ? []
+    : await readConversation(ctx, body.sessionId, contextLimit)
+
+  const blocks = []
+  if (conversation.length > 0) {
+    blocks.push('Recent conversation, for context only. Do not rewrite or copy it:')
+    for (const turn of conversation) blocks.push(`[${turn.role}] ${turn.text}`)
+    blocks.push('')
+    blocks.push('Rewrite only the message below, using the conversation solely to resolve what it refers to:')
+  }
+  blocks.push(clarification === ''
     ? prompt
-    : `Original idea:\n${prompt}\n\nAdditional detail from the user:\n${clarification}`
+    : `Original idea:\n${prompt}\n\nAdditional detail from the user:\n${clarification}`)
+  const userText = blocks.join('\n')
 
   // Mirror the canonical assembler: deltas build a block, and a `block-end`
   // closes it with authoritative text. Delta-only and block-only adapters both
@@ -336,7 +402,12 @@ async function polish(ctx, config, request, signal) {
   const stream = llm.stream({
     provider,
     model,
-    system: systemPrompt({ strength, instruction: config.instruction, maxVariants }),
+    system: systemPrompt({
+      strength,
+      instruction: config.instruction,
+      maxVariants,
+      hasContext: conversation.length > 0,
+    }),
     messages: [{ role: 'user', content: [{ type: 'text', text: userText }] }],
     temperature: Number.isFinite(config.temperature) ? config.temperature : 0.2,
     maxTokens: Number.isFinite(config.maxTokens) && config.maxTokens > 0 ? config.maxTokens : 3000,

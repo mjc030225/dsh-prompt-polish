@@ -111,6 +111,8 @@ dsh plugin --profile web add github:mjc030225/dsh-prompt-polish
     provider: openrouter      # 指定路由，而不是跟随默认模型
     model: deepseek/deepseek-v4-flash-0731
     timeoutMs: 90000
+    context: true             # 读取本会话最近几轮，用于消解指代
+    contextMessages: 6        # 保留几轮上下文
     instruction: 一律用中文回答。
 ```
 
@@ -122,6 +124,8 @@ dsh plugin --profile web add github:mjc030225/dsh-prompt-polish
 | `maxTokens` | `3000` | 输出上限；撞到上限会给出截断提示。 |
 | `provider`、`model` | 未设 | 指定路由。两个都写，或都不写以跟随默认模型。 |
 | `timeoutMs` | `90000` | 单次请求的协作式预算。 |
+| `context` | `true` | 读取本会话最近几轮，让改写能消解指代和没说完的话。上下文只用于理解，不会被改写或抄进去。 |
+| `contextMessages` | `6` | 保留多少轮上下文（上限 20）。 |
 | `instruction` | 未设 | 追加到系统提示词的额外指令。 |
 
 ## 润色用的提示词
