@@ -46,6 +46,7 @@ window.__ModuleLoader__.load({
       'note.noModel': 'No default model is configured. Choose one in Settings.',
       'note.modelFailed': 'The model request failed. Try again.',
       'note.empty': 'The model returned nothing usable. Try again.',
+      'note.timeout': 'The model took too long to answer.',
       'note.badRequest': 'The request was malformed. Reload the page and retry.',
       'note.network': 'Cannot reach the DSH service.',
       'note.rejected': 'The request was rejected. Reload the page and retry.',
@@ -95,6 +96,7 @@ window.__ModuleLoader__.load({
       'note.noModel': '还没有设置默认模型，请先在设置里选一个。',
       'note.modelFailed': '模型调用失败，请重试。',
       'note.empty': '模型没有返回可用的内容，请重试。',
+      'note.timeout': '模型响应超时。',
       'note.badRequest': '请求格式有误，请刷新页面后重试。',
       'note.network': '连不上 DSH 服务。',
       'note.rejected': '请求被拒绝，请刷新页面后重试。',
@@ -127,6 +129,7 @@ window.__ModuleLoader__.load({
       'model-unavailable': 'note.noModel',
       'model-failed': 'note.modelFailed',
       'empty-result': 'note.empty',
+      'model-timeout': 'note.timeout',
       'invalid-json': 'note.badRequest',
       'untrusted-request': 'note.rejected',
     }

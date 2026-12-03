@@ -302,6 +302,12 @@ async function polish(ctx, config, request, signal) {
   if (typeof provider !== 'string' || typeof model !== 'string') {
     throw new PolishError(503, 'model-unavailable', 'Choose a default model in Settings first.')
   }
+  // A reasoning model may refuse an unset effort or spend its whole budget
+  // thinking; carry the route's own selection through, and cap reasoning so the
+  // reply arrives.
+  const reasoningEffort = typeof selection?.reasoningEffort === 'string' && selection.reasoningEffort !== ''
+    ? selection.reasoningEffort
+    : undefined
 
   const maxVariants = Number.isInteger(config.maxVariants) && config.maxVariants > 0
     ? Math.min(config.maxVariants, 5)
@@ -334,9 +340,14 @@ async function polish(ctx, config, request, signal) {
     messages: [{ role: 'user', content: [{ type: 'text', text: userText }] }],
     temperature: Number.isFinite(config.temperature) ? config.temperature : 0.2,
     maxTokens: Number.isFinite(config.maxTokens) && config.maxTokens > 0 ? config.maxTokens : 3000,
+    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     signal,
   })
+  // Hard ceiling on the whole exchange, independent of adapter cooperation.
+  let timedOut = false
+  const ceiling = setTimeout(() => { timedOut = true }, 60_000)
   for await (const chunk of stream) {
+    if (timedOut) break
     switch (chunk?.type) {
       case 'text-delta': {
         const partial = ensure(chunk.index, 'text')
@@ -359,6 +370,10 @@ async function polish(ctx, config, request, signal) {
       default:
         break
     }
+  }
+  clearTimeout(ceiling)
+  if (timedOut) {
+    throw new PolishError(504, 'model-timeout', 'The model did not answer in time.')
   }
   if (failure !== undefined) {
     throw new PolishError(502, 'model-failed', failure.message ?? 'The model call failed.')
