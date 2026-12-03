@@ -472,12 +472,22 @@ window.__ModuleLoader__.load({
     }
 
     /** The composer button, its options toggle, and the undo face. */
+    /** Read one field from the input face, surviving a Session that has none yet. */
+    function safeRead(useInput, selector, fallback) {
+      try {
+        const value = useInput(selector)
+        return value === undefined ? fallback : value
+      } catch {
+        return fallback
+      }
+    }
+
     function PolishButton({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
       const state = useStore(store)
-      const draft = useInput(selector => selector.draft)
-      const inputPhase = useInput(selector => selector.phase)
-      const occurrences = useInput(selector => selector.occurrences)
+      const draft = safeRead(useInput, selector => selector.draft, '')
+      const inputPhase = safeRead(useInput, selector => selector.phase, 'plain')
+      const occurrences = safeRead(useInput, selector => selector.occurrences, [])
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
       const latestOccurrences = React.useRef(occurrences)
@@ -662,8 +672,8 @@ window.__ModuleLoader__.load({
     function PolishDock({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
       const state = useStore(store)
-      const draft = useInput(selector => selector.draft)
-      const occurrences = useInput(selector => selector.occurrences)
+      const draft = safeRead(useInput, selector => selector.draft, '')
+      const occurrences = safeRead(useInput, selector => selector.occurrences, [])
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
       const latestOccurrences = React.useRef(occurrences)
