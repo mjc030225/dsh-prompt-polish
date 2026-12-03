@@ -501,6 +501,11 @@ window.__ModuleLoader__.load({
       const noteText = note === null ? '' : note.key === undefined ? note.text : t(note.key)
 
       const runSelection = React.useCallback(() => {
+        console.info('[prompt-polish] click', {
+          draft: typeof latestDraft.current === 'string' ? latestDraft.current.slice(0, 40) : latestDraft.current,
+          phase: inputPhase, busy, plain,
+          storeKey: String(sessionId), storePhase: store.snapshot.phase,
+        })
         if (busy) {
           publish(store, { note: { tone: 'warn', key: 'note.busy' } })
           return
