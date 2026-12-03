@@ -267,13 +267,20 @@ window.__ModuleLoader__.load({
       return () => { store.listeners.delete(listener) }
     }
 
+    /**
+     * Subscribe to a store, using the external-store API.
+     *
+     * `useEffect` subscribes after the render that would have consumed the
+     * update, so a publish landing in between is lost and the card stays shut
+     * while the store already holds the result. `useSyncExternalStore` reads the
+     * current value during render and cannot miss it.
+     */
     function useStore(store) {
-      const [snapshot, setSnapshot] = React.useState(store.snapshot)
-      React.useEffect(() => {
-        setSnapshot(store.snapshot)
-        return subscribe(store, () => { setSnapshot(store.snapshot) })
-      }, [store])
-      return snapshot
+      return React.useSyncExternalStore(
+        React.useCallback(listener => subscribe(store, listener), [store]),
+        React.useCallback(() => store.snapshot, [store]),
+        React.useCallback(() => store.snapshot, [store]),
+      )
     }
 
     /** Turn a thrown request error into a note the renderers translate. */
@@ -480,22 +487,28 @@ window.__ModuleLoader__.load({
     }
 
     /** The composer button, its options toggle, and the undo face. */
-    /** Read one field from the input face, surviving a Session that has none yet. */
-    function safeRead(useInput, selector, fallback) {
-      try {
-        const value = useInput(selector)
-        return value === undefined ? fallback : value
-      } catch {
-        return fallback
-      }
+    /**
+     * One subscription to the whole input state, tolerant of a Session that has
+     * not published one yet.
+     *
+     * The selector is applied outside any try/catch: a throw inside a hook call
+     * would skip the component's later hooks and change the hook order between
+     * renders, which React cannot reconcile.
+     */
+    function useInputState(useInput) {
+      const state = useInput(selector => selector)
+      return state === undefined || state === null ? EMPTY_INPUT : state
     }
+
+    const EMPTY_INPUT = { draft: '', phase: 'plain', occurrences: [] }
 
     function PolishButton({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
       const state = useStore(store)
-      const draft = safeRead(useInput, selector => selector.draft, '')
-      const inputPhase = safeRead(useInput, selector => selector.phase, 'plain')
-      const occurrences = safeRead(useInput, selector => selector.occurrences, [])
+      const inputState = useInputState(useInput)
+      const draft = inputState.draft
+      const inputPhase = inputState.phase
+      const occurrences = inputState.occurrences
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
       const latestOccurrences = React.useRef(occurrences)
@@ -680,8 +693,9 @@ window.__ModuleLoader__.load({
     function PolishDock({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
       const state = useStore(store)
-      const draft = safeRead(useInput, selector => selector.draft, '')
-      const occurrences = safeRead(useInput, selector => selector.occurrences, [])
+      const inputState = useInputState(useInput)
+      const draft = inputState.draft
+      const occurrences = inputState.occurrences
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
       const latestOccurrences = React.useRef(occurrences)
@@ -899,15 +913,43 @@ window.__ModuleLoader__.load({
      * the button then acts on a draft that is no longer on screen. The key
      * forces a fresh mount per Session.
      */
+    /**
+     * Contain one entry's render failure.
+     *
+     * A throwing entry blanks its slot and leaves a dead button behind. The
+     * boundary keeps the rest of the composer intact and logs once.
+     */
+    class EntryBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      componentDidCatch(error) {
+        console.error('[prompt-polish] entry failed:', error)
+      }
+
+      render() {
+        return this.state.failed ? null : this.props.children
+      }
+    }
+
+    function guarded(element, sessionId) {
+      return withStyle(h(EntryBoundary, { key: `pp-boundary-${String(sessionId)}` }, element))
+    }
+
     function ButtonEntry(props) {
       if (!hasInputFace(props)) return null
-      console.info('[prompt-polish] button mounted', String(props.sessionId))
-      return withStyle(h(PolishButton, { ...props, key: String(props.sessionId) }))
+      return guarded(h(PolishButton, { ...props, key: String(props.sessionId) }), props.sessionId)
     }
 
     function DockEntry(props) {
       if (!hasInputFace(props)) return null
-      return withStyle(h(PolishDock, { ...props, key: String(props.sessionId) }))
+      return guarded(h(PolishDock, { ...props, key: String(props.sessionId) }), props.sessionId)
     }
 
     return {
