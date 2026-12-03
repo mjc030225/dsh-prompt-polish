@@ -267,6 +267,26 @@ window.__ModuleLoader__.load({
       return store
     }
 
+    /**
+     * Clear the previous Session's result once a new Session has an id.
+     *
+     * Both entries call this after mount, so a switch resets the store even
+     * when the button never re-renders. Waiting for the id matters: a new
+     * Session starts without one, and resetting on that first null would wipe
+     * the result the user is about to see in the same Session.
+     */
+    function useSessionReset(sessionId) {
+      const id = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
+      React.useEffect(() => {
+        if (id === null) return
+        // Module-level, not a ref: both entries remount on a switch (keyed by
+        // Session), and a per-instance ref would be null again and skip the reset.
+        if (lastResetSession !== null && lastResetSession !== id) resetStore()
+        lastResetSession = id
+      }, [id])
+    }
+    let lastResetSession = null
+
     /** Drop the previous Session's result and request. Called on a real switch. */
     function resetStore() {
       store.controller?.abort()
@@ -537,20 +557,13 @@ window.__ModuleLoader__.load({
 
     function PolishButton({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
+      useSessionReset(sessionId)
       const state = useStore(store)
       const inputState = useInputState(useInput)
       const draft = inputState.draft
       const inputPhase = inputState.phase
       const occurrences = inputState.occurrences
-      // A Session switch clears the previous result once, from an effect rather
-      // than during render.
-      const seenSession = React.useRef(null)
-      React.useEffect(() => {
-        const id = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
-        if (id === null) return
-        if (seenSession.current !== null && seenSession.current !== id) resetStore()
-        seenSession.current = id
-      }, [sessionId])
+
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
       const latestOccurrences = React.useRef(occurrences)
@@ -734,6 +747,7 @@ window.__ModuleLoader__.load({
     /** The card under the composer: options, rewrite chooser, or questions. */
     function PolishDock({ sessionId, useInput, inputActions, t }) {
       const store = storeOf(sessionId)
+      useSessionReset(sessionId)
       const state = useStore(store)
       const inputState = useInputState(useInput)
       const draft = inputState.draft
