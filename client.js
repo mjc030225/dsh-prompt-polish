@@ -249,18 +249,30 @@ window.__ModuleLoader__.load({
      * invisible to the other half. The composer only ever shows one Session at a
      * time, so a single store is correct; it resets when the Session changes.
      */
-    let store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
+    /**
+     * The one store behind both entries.
+     *
+     * Reading it must never mutate it: `storeOf` runs during render, and two
+     * entries can pass different Session ids in the same pass, so any reset
+     * here would wipe the result they are both trying to show. Resetting is an
+     * explicit act, done when a Session is actually switched (`resetStore`),
+     * never as a side effect of a read.
+     */
+    const store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
     let storeSessionId = null
 
     function storeOf(sessionId) {
       const id = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
-      if (id !== null && storeSessionId !== null && id !== storeSessionId) {
-        // A different Session: drop the previous one's result and request.
-        store.controller?.abort()
-        store = { snapshot: INITIAL, listeners: new Set(), busy: false, controller: undefined }
-      }
       if (id !== null) storeSessionId = id
       return store
+    }
+
+    /** Drop the previous Session's result and request. Called on a real switch. */
+    function resetStore() {
+      store.controller?.abort()
+      store.controller = undefined
+      store.busy = false
+      publish(store, INITIAL)
     }
 
     function publish(store, patch) {
@@ -530,6 +542,15 @@ window.__ModuleLoader__.load({
       const draft = inputState.draft
       const inputPhase = inputState.phase
       const occurrences = inputState.occurrences
+      // A Session switch clears the previous result once, from an effect rather
+      // than during render.
+      const seenSession = React.useRef(null)
+      React.useEffect(() => {
+        const id = typeof sessionId === 'string' && sessionId !== '' ? sessionId : null
+        if (id === null) return
+        if (seenSession.current !== null && seenSession.current !== id) resetStore()
+        seenSession.current = id
+      }, [sessionId])
       const latestDraft = React.useRef(draft)
       latestDraft.current = draft
       const latestOccurrences = React.useRef(occurrences)
