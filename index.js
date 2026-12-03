@@ -87,7 +87,7 @@ try {
     maxVariants: z.number().default(3),
     timeoutMs: z.number().default(90_000),
     context: z.boolean().default(true),
-    contextMessages: z.number().default(6),
+    contextMessages: z.number().default(1),
     instruction: z.string(),
   })
 } catch {
@@ -365,7 +365,7 @@ async function polish(ctx, config, request, signal) {
   // Recent turns resolve what the draft refers to; they are never rewritten.
   const contextLimit = Number.isInteger(config.contextMessages) && config.contextMessages > 0
     ? Math.min(config.contextMessages, 20)
-    : 6
+    : 1
   const conversation = config.context === false
     ? []
     : await readConversation(ctx, body.sessionId, contextLimit)

@@ -112,7 +112,7 @@ dsh plugin --profile web add github:mjc030225/dsh-prompt-polish
     model: deepseek/deepseek-v4-flash-0731
     timeoutMs: 90000
     context: true             # 读取本会话最近几轮，用于消解指代
-    contextMessages: 6        # 保留几轮上下文
+    contextMessages: 1        # 保留几轮上下文
     instruction: 一律用中文回答。
 ```
 
@@ -125,7 +125,7 @@ dsh plugin --profile web add github:mjc030225/dsh-prompt-polish
 | `provider`、`model` | 未设 | 指定路由。两个都写，或都不写以跟随默认模型。 |
 | `timeoutMs` | `90000` | 单次请求的协作式预算。 |
 | `context` | `true` | 读取本会话最近几轮，让改写能消解指代和没说完的话。上下文只用于理解，不会被改写或抄进去。 |
-| `contextMessages` | `6` | 保留多少轮上下文（上限 20）。 |
+| `contextMessages` | `1` | 保留多少条上下文消息（上限 20）。默认为 1，即只带最后一条——通常就是你这段草稿要接着说的那句回复。 |
 | `instruction` | 未设 | 追加到系统提示词的额外指令。 |
 
 ## 润色用的提示词

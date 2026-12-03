@@ -118,7 +118,7 @@ your default model from Settings. Override any of them on the bundle row in
     model: deepseek/deepseek-v4-flash-0731
     timeoutMs: 90000
     context: true             # read the Session's recent turns for reference resolution
-    contextMessages: 6        # how many trailing turns to include
+    contextMessages: 1        # how many trailing turns to include
     instruction: Always answer in French.
 ```
 
@@ -131,7 +131,7 @@ your default model from Settings. Override any of them on the bundle row in
 | `provider`, `model` | unset | Pin a route. Set both, or leave both out to follow the default model. |
 | `timeoutMs` | `90000` | Cooperative budget for one request. |
 | `context` | `true` | Read the Session's recent turns so the rewrite can resolve pronouns and unfinished thoughts. Context is never rewritten or quoted. |
-| `contextMessages` | `6` | Trailing turns kept as context (capped at 20). |
+| `contextMessages` | `1` | Trailing messages kept as context (capped at 20). `1` is the last message only — usually the reply your draft continues from. |
 | `instruction` | unset | Extra system-prompt line, appended verbatim. |
 
 ## The prompt behind it
