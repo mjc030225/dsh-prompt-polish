@@ -110,9 +110,9 @@ function systemPrompt(options) {
   ]
   const strength = STRENGTH_RULES[options.strength]
   if (strength !== undefined) lines.push(`- ${strength}`)
-  if (options.hasContext === true) {
-    lines.push('- A recent conversation may precede the input. Use it only to resolve pronouns, shorthand, and unfinished thoughts; never rewrite it, never quote it, and never let it change the deliverable.')
-  }
+  // Stated unconditionally: the rule is inert when no conversation is supplied,
+  // and a conditional one would alternate the prompt's shape between calls.
+  lines.push('- A recent conversation may precede the input. Use it only to resolve pronouns, shorthand, and unfinished thoughts; never rewrite it, never quote it, and never let it change the deliverable.')
   if (typeof options.instruction === 'string' && options.instruction.trim() !== '') {
     lines.push('', 'Additional instruction from the deployment:', options.instruction.trim())
   }
@@ -406,7 +406,6 @@ async function polish(ctx, config, request, signal) {
       strength,
       instruction: config.instruction,
       maxVariants,
-      hasContext: conversation.length > 0,
     }),
     messages: [{ role: 'user', content: [{ type: 'text', text: userText }] }],
     temperature: Number.isFinite(config.temperature) ? config.temperature : 0.2,
